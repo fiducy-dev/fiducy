@@ -30,7 +30,9 @@ bun test                # unit tests plus browser end-to-end tests
 bun run test:examples   # the example apps, driven end to end
 ```
 
-The browser tests and the example tests use Playwright's Chromium (`bunx playwright@1.56.1 install chromium` once). `bun test` also runs the Postgres and MySQL storage tests when `FIDUCY_TEST_POSTGRES_URL` or `FIDUCY_TEST_MYSQL_URL` is set, and skips them when it is not. CI sets both.
+The browser tests and the example tests use Playwright's Chromium (`bunx playwright@1.56.1 install chromium` once).
+
+`bun test` runs the Postgres and MySQL storage tests only when `FIDUCY_TEST_POSTGRES_URL` or `FIDUCY_TEST_MYSQL_URL` is set, and skips them otherwise. CI sets both and fails if either suite is skipped there.
 
 Then:
 

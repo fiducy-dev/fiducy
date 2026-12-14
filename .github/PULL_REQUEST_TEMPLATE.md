@@ -15,10 +15,9 @@
 
 ## Security
 
-<!-- Delete this section unless you changed packages/core, packages/providers, apps/gateway or enclave/. -->
+<!-- Delete this section unless you changed packages/core, packages/providers, apps/gateway or enclave/. The rules are in CONTRIBUTING.md. -->
 
-How this changes the [threat model](https://fiducy.dev/docs/security):
+How this changes the [threat model](https://fiducy.dev/docs/security), and the new `PCR0` if you changed `enclave/`:
 
 - [ ] No plaintext key is returned, logged or persisted, and none reaches the app server
 - [ ] No new network destination for the enclave, or the reason is above
-- [ ] Changes under `enclave/` change `PCR0`, so the new hash needs pinning
