@@ -1,13 +1,11 @@
 import { describe, expect, it } from 'bun:test';
 
-import { readAllowances, readStatements } from './policy';
+import { readAllowances, readTrustStatement } from './policy';
 
-import { onlyEntry } from './values';
-
-import { accountID, deployBucketArn, gatewayTemplate } from './fixtures';
-import { hostInstanceID, hostRoleName, keyArn } from './fixtures';
-import { keysTableName, readGatewayProperty, region } from './fixtures';
-import { stackArnPrefix } from './fixtures';
+import { accountID, deployBucketArn, gatewayStackName } from './fixtures';
+import { gatewayTemplate, hostInstanceID, hostRoleName } from './fixtures';
+import { keyArn, keysTableName, readGatewayProperty } from './fixtures';
+import { region, stackArnPrefix } from './fixtures';
 
 import type { InlinePolicyExpectation, PolicyAllowance, PolicyStatement } from './types';
 
@@ -104,8 +102,20 @@ const toAllowStatement = ({ actions, resources, condition }: PolicyAllowance): P
   condition
 });
 
-const byActions = (left: PolicyStatement, right: PolicyStatement) =>
-  left.actions.join(' ').localeCompare(right.actions.join(' '));
+const attachedPolicies = [
+  {
+    resource: 'HostRole',
+    managedPolicies: ['arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore'],
+    inlinePolicyCount: 1
+  },
+  { resource: 'DeployerRole', managedPolicies: [], inlinePolicyCount: 1 }
+];
+
+const sortKey = (statement: PolicyStatement) =>
+  [...statement.actions, ...statement.resources].join(' ');
+
+const byActionsAndResources = (left: PolicyStatement, right: PolicyStatement) =>
+  sortKey(left).localeCompare(sortKey(right));
 
 describe('the roles in infra/aws/stack.yaml', () => {
   it('declares these IAM resources and no others', () => {
@@ -116,31 +126,38 @@ describe('the roles in infra/aws/stack.yaml', () => {
     expect(declared.sort()).toEqual(iamResources);
   });
 
-  it('gives each role one inline policy, under the name the template uses', () => {
+  it('names each inline policy the way the template names it', () => {
     for (const policy of inlinePolicies) {
       const name = readGatewayProperty(policy.resource, [...policy.path, 'PolicyName']);
 
       expect(name).toBe(policy.policyName);
     }
+  });
 
-    expect(readGatewayProperty('HostRole', ['Policies'])).toHaveLength(1);
-    expect(readGatewayProperty('DeployerRole', ['Policies'])).toHaveLength(1);
+  it('gives the key custodian role, and no other role, the host access policy', () => {
+    expect(readGatewayProperty('KeyCustodianHostAccess', ['RoleName'])).toBe(
+      `${gatewayStackName}-key-custodian`
+    );
+  });
+
+  it('attaches these managed and inline policies to the roles, and no others', () => {
+    for (const role of attachedPolicies) {
+      const managed = readGatewayProperty(role.resource, ['ManagedPolicyArns']) ?? [];
+      const inline = readGatewayProperty(role.resource, ['Policies']);
+
+      expect(managed).toEqual(role.managedPolicies);
+      expect(inline).toHaveLength(role.inlinePolicyCount);
+    }
   });
 
   it('lets the EC2 service assume the host role and nobody else', () => {
     const trust = readGatewayProperty('HostRole', ['AssumeRolePolicyDocument']);
-    const statement = onlyEntry(readStatements(trust), 'host trust statement');
+    const statement = readTrustStatement(trust);
 
     expect(statement.effect).toBe('Allow');
     expect(statement.actions).toEqual(['sts:AssumeRole']);
     expect(statement.principal).toEqual({ Service: 'ec2.amazonaws.com' });
     expect(statement.condition).toBeUndefined();
-  });
-
-  it('attaches one managed policy to the host role, for the SSM agent', () => {
-    expect(readGatewayProperty('HostRole', ['ManagedPolicyArns'])).toEqual([
-      'arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore'
-    ]);
   });
 
   it('puts the host role, and only the host role, in the host instance profile', () => {
@@ -150,9 +167,9 @@ describe('the roles in infra/aws/stack.yaml', () => {
   for (const policy of inlinePolicies) {
     it(`allows ${policy.policyName} exactly these actions on exactly these resources`, () => {
       const document = readGatewayProperty(policy.resource, [...policy.path, 'PolicyDocument']);
-      const allowed = readAllowances(document).sort(byActions);
+      const allowed = readAllowances(document).sort(byActionsAndResources);
 
-      expect(allowed).toEqual(policy.allowances.map(toAllowStatement).sort(byActions));
+      expect(allowed).toEqual(policy.allowances.map(toAllowStatement).sort(byActionsAndResources));
     });
   }
 });

@@ -45,6 +45,9 @@ export const readStatements = (document: unknown): PolicyStatement[] => {
 export const readAllowances = (document: unknown): PolicyStatement[] =>
   readStatements(document).filter((statement) => statement.effect === 'Allow');
 
+export const readTrustStatement = (document: unknown): PolicyStatement =>
+  onlyEntry(readStatements(document), 'trust statement');
+
 export const readDenials = (document: unknown, action: string): PolicyStatement[] =>
   readStatements(document).filter(
     (statement) => statement.effect === 'Deny' && statement.actions.includes(action)
