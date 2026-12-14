@@ -1,0 +1,53 @@
+name: Bug report
+description: Something does not work the way the docs say it does.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Found a security problem? Do not open an issue. Report it privately through [a GitHub security advisory](https://github.com/fiducy-dev/fiducy/security/advisories/new) or contact@fiducy.dev, as described in [SECURITY.md](https://github.com/fiducy-dev/fiducy/blob/main/SECURITY.md).
+
+        Never paste a provider key, an app secret or a key handle into this form.
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where it happens
+      options:
+        - SDK (packages/sdk)
+        - Key widget (packages/widget)
+        - CLI (packages/cli)
+        - Framework integration (packages/farm, packages/assistant-ui)
+        - Gateway (apps/gateway)
+        - Dashboard and control plane (apps/control-plane)
+        - Enclave image or AWS deploy (enclave, infra/aws)
+        - Docs (apps/site/docs)
+        - Somewhere else
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The `@fiducy/*` version you installed, or the commit SHA if you run from source.
+      placeholder: 0.3.0-beta.8
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you expected, what you got, and the error message or log line if there is one.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: How to reproduce
+      description: The steps, or a link to a small repository. For SDK and widget bugs, `npx fiducy dev --mock` runs a local gateway with a fake model, so you spend no real key.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Framework, runtime and browser
+      placeholder: Next.js 16, Bun 1.4.2, Chrome 142
