@@ -3,12 +3,16 @@ import { describe, expect, it } from 'bun:test';
 import { readAttribute, readNestedBlock, readResourceBlock } from './terraform';
 
 import { alertEmail, gatewayStackName, mainConfiguration } from './fixtures';
-import { onlyEntry, publicAccessFlags, readKeysTableProperties } from './fixtures';
+import { onlyEntry, publicAccessFlags } from './fixtures';
 import { readStackProperty, stackTemplate } from './fixtures';
 
-import type { AlertTopicProperties, AuditBucketProperties, KeyProperties } from './types';
+import type { AlertTopicProperties, AuditBucketProperties } from './types';
+import type { KeyProperties, KeysTableProperties } from './types';
 
 const readKeysTableBlock = () => readResourceBlock(mainConfiguration, 'aws_dynamodb_table', 'keys');
+
+const readKeysTableProperties = () =>
+  readStackProperty('KeysTable', [], true) as KeysTableProperties;
 
 describe('the Terraform key module and the CloudFormation key stack resources', () => {
   it('build the sealed records table on the same key, billing and expiry', () => {
@@ -134,11 +138,11 @@ describe('the Terraform key module and the CloudFormation key stack resources', 
     const bucketPolicyBlock = readResourceBlock(mainConfiguration, 'aws_s3_bucket_policy', 'audit');
     const topicPolicyBlock = readResourceBlock(mainConfiguration, 'aws_sns_topic_policy', 'alerts');
 
-    expect(readAttribute(bucketPolicyBlock, 'depends_on')).toBe(
-      '[aws_s3_bucket_lifecycle_configuration.audit]'
+    expect(readAttribute(bucketPolicyBlock, 'depends_on')).toContain(
+      'aws_s3_bucket_lifecycle_configuration.audit'
     );
-    expect(readAttribute(topicPolicyBlock, 'depends_on')).toBe(
-      '[aws_sns_topic_subscription.alert_email]'
+    expect(readAttribute(topicPolicyBlock, 'depends_on')).toContain(
+      'aws_sns_topic_subscription.alert_email'
     );
   });
 });

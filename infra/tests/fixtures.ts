@@ -4,18 +4,18 @@ import { join } from 'node:path';
 import { evaluate, parseTemplate } from './cloudformation';
 import { renderPolicyTemplate } from './terraform';
 
-import type { EvaluationContext, KeysTableProperties } from './types';
+import type { EvaluationContext } from './types';
 
 const infraDirectory = join(import.meta.dir, '..');
 
 export const moduleDirectory = join(infraDirectory, 'terraform', 'key');
-export const accountID = '111122223333';
-export const region = 'us-east-1';
+const accountID = '111122223333';
+const region = 'us-east-1';
 export const gatewayStackName = 'fiducy-prototype';
-export const custodianRoleUniqueID = 'AROAEXAMPLEUNIQUEID';
-export const custodianUserArns = [`arn:aws:iam::${accountID}:user/first-custodian`];
-export const alertTopicArn = `arn:aws:sns:${region}:${accountID}:${gatewayStackName}-alerts`;
-export const auditBucketName = `${gatewayStackName}-audit-abc123`;
+const custodianRoleUniqueID = 'AROAEXAMPLEUNIQUEID';
+const custodianUserArns = [`arn:aws:iam::${accountID}:user/first-custodian`];
+const alertTopicArn = `arn:aws:sns:${region}:${accountID}:${gatewayStackName}-alerts`;
+const auditBucketName = `${gatewayStackName}-audit-abc123`;
 
 export const alertEmail = 'alerts@fiducy.example';
 
@@ -100,14 +100,6 @@ export const readStackProperty = (
     properties
   );
   return evaluate(document, buildContext(sendAlerts), stackTemplate.Conditions);
-};
-
-export const readKeysTableProperties = (): KeysTableProperties => {
-  const properties = stackTemplate.Resources.KeysTable?.Properties;
-  if (properties === undefined) {
-    throw new Error('infra/aws/key.yaml has no KeysTable');
-  }
-  return properties as unknown as KeysTableProperties;
 };
 
 export const onlyEntry = <Entry>(entries: Entry[], label: string): Entry => {
