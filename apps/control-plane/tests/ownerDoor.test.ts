@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from 'bun:test';
+import { afterAll, beforeEach, describe, expect, it } from 'bun:test';
 
 import { isRecentSignIn } from '../src/lib/common';
 import { RECENT_SIGN_IN_MILLISECONDS, SIGN_IN_AGAIN_MESSAGE } from '../src/lib/constants';
+import { noteKeyEvent } from '../src/lib/keyService';
+import { getControlStore } from '../src/lib/storage';
 import { GATEWAY_TOKEN, SIGN_IN_MESSAGE, callAsGateway, callRoute } from './doors';
 import { appKeysRoute, appRoute, appUsageRoute, appsRoute } from './doors';
-import { signIn, startControlPlane } from './doors';
+import { signIn, startControlPlane, stopControlPlane } from './doors';
 import { CHAT_SETTINGS, OTHER_OWNER_ID, OWNER_ID } from './fixtures';
 
 let appID = '';
@@ -25,14 +27,22 @@ function deleteApp() {
   return callRoute(appRoute.DELETE, `/api/apps/${appID}`, { method: 'DELETE' }, { appID });
 }
 
+function listKeys() {
+  const keysPath = `/api/apps/${appID}/keys`;
+  return callRoute(appKeysRoute.GET, keysPath, undefined, { appID });
+}
+
 function revokeEveryKey() {
-  const path = `/api/apps/${appID}/keys`;
-  return callRoute(appKeysRoute.DELETE, path, { method: 'DELETE' }, { appID });
+  const keysPath = `/api/apps/${appID}/keys`;
+  return callRoute(appKeysRoute.DELETE, keysPath, { method: 'DELETE' }, { appID });
 }
 
 beforeEach(async () => {
   appID = await startControlPlane();
+  await noteKeyEvent(getControlStore(), { type: 'saved', appID, keyID: 'key_a' });
 });
+
+afterAll(stopControlPlane);
 
 describe('the owner door into the dashboard', () => {
   it('lists the apps of the owner who is signed in', async () => {
@@ -67,7 +77,8 @@ describe('the recent sign-in door', () => {
     signIn(OWNER_ID);
     const answer = await revokeEveryKey();
     expect(answer.status).toBe(200);
-    expect(answer.data).toEqual({ revokedCount: 0, failedCount: 0 });
+    expect(answer.data).toEqual({ revokedCount: 1, failedCount: 0 });
+    expect((await listKeys()).data).toMatchObject([{ keyID: 'key_a', status: 'revoked' }]);
   });
 
   it('still accepts a sign-in from just inside the window', async () => {
@@ -82,23 +93,27 @@ describe('the recent sign-in door', () => {
     expect(isRecentSignIn(new Date(signedInAt.getTime() - 1), now)).toBe(false);
   });
 
-  it('refuses a sign-in older than the window and says to sign in again', async () => {
+  it('refuses a sign-in older than the window and leaves the key active', async () => {
     signIn(OWNER_ID, staleSignIn());
     expect(await revokeEveryKey()).toMatchObject({
       status: 401,
       message: SIGN_IN_AGAIN_MESSAGE
     });
+    signIn(OWNER_ID);
+    expect((await listKeys()).data).toMatchObject([{ keyID: 'key_a', status: 'active' }]);
   });
 
   it('refuses a delete with no session', async () => {
     expect(await deleteApp()).toMatchObject({ status: 401, message: SIGN_IN_MESSAGE });
   });
 
-  it('leaves the app in place when a stale sign-in tries to delete it', async () => {
+  it('keeps the app until a fresh sign-in asks for the delete', async () => {
     signIn(OWNER_ID, staleSignIn());
     expect((await deleteApp()).status).toBe(401);
     signIn(OWNER_ID);
     expect((await readApp()).status).toBe(200);
+    expect((await deleteApp()).status).toBe(200);
+    expect((await readApp()).status).toBe(404);
   });
 
   it('refuses another owner app even with a fresh sign-in', async () => {

@@ -5,6 +5,9 @@ import { SAMPLE_API_KEY } from '@fiducy/testing';
 import { CHAT_APP, startGatewayHarness } from './harness';
 
 const FOREIGN_ORIGIN_MESSAGE = 'Keys can only be added through the key widget';
+const APP_SITE = CHAT_APP.allowedOrigins[0];
+
+if (APP_SITE === undefined) throw new Error('The harness app needs one allowed origin');
 
 let harness: Awaited<ReturnType<typeof startGatewayHarness>>;
 
@@ -28,8 +31,8 @@ describe('adding a key from a page', () => {
     expect(record?.appID).toBe(CHAT_APP.appID);
   });
 
-  it('refuses the app own site, which is where a stolen appID would be used', async () => {
-    const refused = await postKeyFrom(CHAT_APP.allowedOrigins[0] ?? '');
+  it('refuses the site of the app itself, where a stolen appID would be used', async () => {
+    const refused = await postKeyFrom(APP_SITE);
     expect(refused.status).toBe(403);
     expect(refused.body).toMatchObject({ data: null, message: FOREIGN_ORIGIN_MESSAGE });
   });

@@ -45,12 +45,32 @@ export function signOut() {
   caller.signedInAt = null;
 }
 
+const originalGatewayToken = process.env.FIDUCY_GATEWAY_TOKEN;
+const originalGatewayURL = process.env.FIDUCY_GATEWAY_URL;
+
+let stubGateway: ReturnType<typeof Bun.serve> | null = null;
+
+function setEnvironmentValue(name: string, value: string | undefined) {
+  if (value === undefined) Reflect.deleteProperty(process.env, name);
+  else process.env[name] = value;
+}
+
 export async function startControlPlane() {
+  stubGateway ??= Bun.serve({ port: 0, fetch: () => Response.json({}) });
   await initStorage({ mounts: { [CONTROL_STORAGE_MOUNT]: memoryStorage() } });
   const created = await createApp(getControlStore(), OWNER_ID, CHAT_SETTINGS);
   process.env.FIDUCY_GATEWAY_TOKEN = GATEWAY_TOKEN;
+  process.env.FIDUCY_GATEWAY_URL = `http://localhost:${stubGateway.port}`;
   signOut();
   return created.app.appID;
+}
+
+export function stopControlPlane() {
+  stubGateway?.stop(true);
+  stubGateway = null;
+  setEnvironmentValue('FIDUCY_GATEWAY_TOKEN', originalGatewayToken);
+  setEnvironmentValue('FIDUCY_GATEWAY_URL', originalGatewayURL);
+  signOut();
 }
 
 export async function callRoute(
