@@ -20,6 +20,9 @@ const auditBucketName = `${gatewayStackName}-audit-abc123`;
 
 export const alertEmail = 'alerts@fiducy.example';
 
+export const stackArnPrefix = (suffix: string): string =>
+  `arn:aws:cloudformation:${region}:${accountID}:stack/${gatewayStackName}${suffix}/`;
+
 export const publicAccessFlags = [
   ['BlockPublicAcls', 'block_public_acls'],
   ['BlockPublicPolicy', 'block_public_policy'],
@@ -37,6 +40,7 @@ export const deployerRoleName = `${gatewayStackName}-deployer`;
 export const hostRoleName = `${gatewayStackName}-host`;
 export const hostInstanceID = 'i-0abcdef1234567890';
 const deployBucketName = `${gatewayStackName}-deploy-abc123`;
+export const deployBucketArn = `arn:aws:s3:::${deployBucketName}`;
 export const oidcProviderArn = `arn:aws:iam::${accountID}:oidc-provider/token.actions.githubusercontent.com`;
 
 export const keyTemplate = parseTemplate(
@@ -109,7 +113,7 @@ export const buildGatewayContext = ({
     HostRole: hostRoleName
   },
   resourceAttributes: {
-    'DeployBucket.Arn': `arn:aws:s3:::${deployBucketName}`,
+    'DeployBucket.Arn': deployBucketArn,
     'DeployerRole.Arn': `arn:aws:iam::${accountID}:role/${deployerRoleName}`,
     'HostSecurityGroup.GroupId': 'sg-0abcdef1234567890'
   }

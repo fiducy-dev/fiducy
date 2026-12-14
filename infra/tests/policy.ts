@@ -42,6 +42,9 @@ export const readStatements = (document: unknown): PolicyStatement[] => {
   return statements.map(readStatement);
 };
 
+export const readAllowances = (document: unknown): PolicyStatement[] =>
+  readStatements(document).filter((statement) => statement.effect === 'Allow');
+
 export const readDenials = (document: unknown, action: string): PolicyStatement[] =>
   readStatements(document).filter(
     (statement) => statement.effect === 'Deny' && statement.actions.includes(action)
