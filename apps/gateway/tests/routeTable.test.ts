@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { parseHandle } from '@fiducy/core';
 import { SAMPLE_API_KEY } from '@fiducy/testing';
 import { APP_REFRESH_PATH, KEY_IMPORT_PATH } from '../src/constants';
+import { respondWith } from '../src/responses';
 import { WIDGET_FONT_PATH } from '../src/widget/font';
 import { startGatewayHarness } from './harness';
 
@@ -11,10 +12,11 @@ import type { ProviderName } from '@fiducy/providers';
 import type { AppRegistration } from '../src/types';
 import type { GatewayRoute } from './types';
 
-const ROUTE_NOT_FOUND_MESSAGE = 'Route not found';
-const PROBED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
-const PATHNAME_READS_OUTSIDE_ROUTES = 1;
+const ROUTE_NOT_FOUND_BODY = await respondWith(404, null, 'Route not found').text();
+const PROBED_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 const PATTERN_ROUTE_NAMES = ['KEY_ROUTE_PATTERN', 'PROVIDER_ROUTE_PATTERN'];
+const PATHNAME_READS_OUTSIDE_ROUTES = 1;
+const REQUEST_URL_READS_IN_ROUTER = 1;
 
 const GATEWAY_ROUTE_TABLE: GatewayRoute[] = [
   { method: 'GET', path: '/health', pathExpression: "'/health'" },
@@ -26,11 +28,11 @@ const GATEWAY_ROUTE_TABLE: GatewayRoute[] = [
   { method: 'POST', path: APP_REFRESH_PATH, pathExpression: 'APP_REFRESH_PATH' }
 ];
 
-const PROVIDER_PROBE_PATHS: Record<ProviderName, string> = {
-  openai: '/openai/v1/models',
-  anthropic: '/anthropic/v1/models',
-  gemini: '/gemini/v1beta/models',
-  openrouter: '/openrouter/api/v1/models'
+const PROVIDER_PAYLOAD_PATHS: Record<ProviderName, string> = {
+  openai: '/openai/v1/messages',
+  anthropic: '/anthropic/v1/messages',
+  gemini: '/gemini/v1beta/models/gemini-2.0-flash:generateContent',
+  openrouter: '/openrouter/api/v1/messages'
 };
 
 const PLAUSIBLE_EXTRA_PATHS = [
@@ -60,10 +62,17 @@ const probeApp: AppRegistration = {
 let harness: Awaited<ReturnType<typeof startGatewayHarness>>;
 let answeredRouteLabels: string[] = [];
 let expectedRouteLabels: string[] = [];
-let answeredBodies: string[] = [];
+let answeredResponses: string[] = [];
 
 function describeRoute(method: string, path: string): string {
   return `${method} ${path}`;
+}
+
+function listProviderPaths(): string[] {
+  return Object.entries(PROVIDER_PAYLOAD_PATHS).flatMap(([providerName, payloadPath]) => [
+    payloadPath,
+    `/${providerName}/`
+  ]);
 }
 
 async function storeProbeKey(): Promise<{ handle: string; keyID: string }> {
@@ -75,7 +84,7 @@ async function storeProbeKey(): Promise<{ handle: string; keyID: string }> {
 }
 
 async function askGateway(method: string, path: string, handle: string) {
-  const sendsBody = method !== 'GET' && method !== 'OPTIONS';
+  const sendsBody = method !== 'GET' && method !== 'HEAD' && method !== 'OPTIONS';
   const response = await fetch(`${harness.gatewayURL}${path}`, {
     method,
     headers: {
@@ -86,19 +95,20 @@ async function askGateway(method: string, path: string, handle: string) {
     body: sendsBody ? JSON.stringify({ model: 'gpt-4o-mini', messages: [] }) : undefined
   });
   const headerText = [...response.headers].map(([name, value]) => `${name}: ${value}`).join('\n');
-  return { status: response.status, text: `${headerText}\n${await response.text()}` };
+  return { status: response.status, headerText, body: await response.text() };
 }
 
-function hasRoute(answer: { status: number; text: string }): boolean {
-  if (answer.status !== 404) return true;
-  return !answer.text.includes(ROUTE_NOT_FOUND_MESSAGE);
+function hasRoute(method: string, status: number, body: string): boolean {
+  if (status !== 404) return true;
+  if (method === 'HEAD') return false;
+  return body !== ROUTE_NOT_FOUND_BODY;
 }
 
 beforeAll(async () => {
   harness = await startGatewayHarness([probeApp]);
   const liveKey = await storeProbeKey();
   const revocableKey = await storeProbeKey();
-  const providerPaths = Object.values(PROVIDER_PROBE_PATHS);
+  const providerPaths = listProviderPaths();
   const probedPaths = [
     ...GATEWAY_ROUTE_TABLE.map((route) => route.path),
     `/keys/${revocableKey.keyID}`,
@@ -112,16 +122,18 @@ beforeAll(async () => {
     ...providerPaths.flatMap((path) => PROBED_METHODS.map((method) => describeRoute(method, path)))
   ].sort();
   const answered: string[] = [];
-  const bodies: string[] = [];
+  const responses: string[] = [];
   for (const path of probedPaths) {
     for (const method of PROBED_METHODS) {
       const answer = await askGateway(method, path, liveKey.handle);
-      bodies.push(`${describeRoute(method, path)}\n${answer.text}`);
-      if (hasRoute(answer)) answered.push(describeRoute(method, path));
+      responses.push(`${describeRoute(method, path)}\n${answer.headerText}\n${answer.body}`);
+      if (hasRoute(method, answer.status, answer.body)) {
+        answered.push(describeRoute(method, path));
+      }
     }
   }
   answeredRouteLabels = answered.sort();
-  answeredBodies = bodies;
+  answeredResponses = responses;
 }, 60000);
 
 afterAll(() => harness.stop());
@@ -132,13 +144,13 @@ describe('the routes the gateway answers on', () => {
   });
 
   it('hands back no plaintext key on any method of any path it was asked for', () => {
-    expect(answeredBodies.filter((answer) => answer.includes(SAMPLE_API_KEY))).toEqual([]);
+    expect(answeredResponses.filter((answer) => answer.includes(SAMPLE_API_KEY))).toEqual([]);
   });
 });
 
 describe('the routes the gateway builds', () => {
   const routerSource = readFileSync(new URL('../src/router.ts', import.meta.url), 'utf8');
-  const comparedPathExpressions = [...routerSource.matchAll(/pathname === ([^)\s]+)/g)].map(
+  const comparedPathExpressions = [...routerSource.matchAll(/pathname\s*===\s*([^)\s]+)/g)].map(
     (match) => match[1]
   );
   const patternRouteNames = [...routerSource.matchAll(/([A-Z_]+)\.exec\(pathname\)/g)].map(
@@ -152,10 +164,12 @@ describe('the routes the gateway builds', () => {
     expect(patternRouteNames).toEqual(PATTERN_ROUTE_NAMES);
   });
 
-  it('reads the path nowhere outside the listed routes', () => {
+  it('reads the request target nowhere outside the listed routes', () => {
     const pathnameMentionCount = [...routerSource.matchAll(/pathname/g)].length;
+    const requestURLMentionCount = [...routerSource.matchAll(/request\.url/g)].length;
     expect(pathnameMentionCount).toBe(
       PATHNAME_READS_OUTSIDE_ROUTES + GATEWAY_ROUTE_TABLE.length + PATTERN_ROUTE_NAMES.length
     );
+    expect(requestURLMentionCount).toBe(REQUEST_URL_READS_IN_ROUTER);
   });
 });
