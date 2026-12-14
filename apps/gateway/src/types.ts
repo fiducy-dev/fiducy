@@ -79,13 +79,13 @@ export interface GatewayDependencies {
   rateLimiter?: RateLimiter;
   spendCounter?: SpendCounter;
   concurrencyTracker?: ConcurrencyTracker;
-  providerFirstByteDeadlineMilliseconds?: number;
+  providerResponseDeadlineMilliseconds?: number;
 }
 
 export interface ResolvedGatewayDependencies extends GatewayDependencies {
   spendCounter: SpendCounter;
   concurrencyTracker: ConcurrencyTracker;
-  providerFirstByteDeadlineMilliseconds: number;
+  providerResponseDeadlineMilliseconds: number;
 }
 
 export interface StoreKeyBody {

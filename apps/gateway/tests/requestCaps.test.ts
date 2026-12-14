@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
 import { createLocalKeyWrapper } from '@fiducy/core';
+import { GATEWAY_ERROR_HEADER, GATEWAY_FAILURE_ERROR } from '@fiducy/core';
 import { createProviderRegistry } from '@fiducy/providers';
 import { OPENAI_STREAM_CHUNKS, SAMPLE_API_KEY } from '@fiducy/testing';
 import { answerMockProviderRequest } from '@fiducy/testing';
@@ -66,7 +67,7 @@ beforeAll(async () => {
     appDirectory: await createMemoryAppDirectory([HAULAGE_APP]),
     usageLedger: createMemoryUsageLedger(),
     providerRegistry: createProviderRegistry({ openai: provider.url.toString() }),
-    providerFirstByteDeadlineMilliseconds: TEST_DEADLINE_MILLISECONDS
+    providerResponseDeadlineMilliseconds: TEST_DEADLINE_MILLISECONDS
   });
   const server = Bun.serve({ port: 0, fetch: gateway });
   gatewayURL = `http://localhost:${server.port}`;
@@ -116,6 +117,7 @@ describe('capping how large a request body may be', () => {
     expect(body.length).toBe(MAXIMUM_REQUEST_BODY_BYTES + 1);
     const response = await callProvider('/openai/v1/chat/completions', body);
     expect(response.status).toBe(413);
+    expect(response.headers.get(GATEWAY_ERROR_HEADER)).toBe(GATEWAY_FAILURE_ERROR);
     expect(await response.json()).toEqual({ data: null, message: REQUEST_TOO_LARGE_MESSAGE });
   });
 
@@ -132,6 +134,7 @@ describe('capping how long the gateway waits for a provider', () => {
     const response = await callProvider(`/openai${SILENT_PROVIDER_PATH}`);
     const waitedMilliseconds = Date.now() - startedAt;
     expect(response.status).toBe(504);
+    expect(response.headers.get(GATEWAY_ERROR_HEADER)).toBe(GATEWAY_FAILURE_ERROR);
     expect(await response.json()).toEqual({ data: null, message: PROVIDER_DEADLINE_MESSAGE });
     expect(waitedMilliseconds).toBeLessThan(
       TEST_DEADLINE_MILLISECONDS + DEADLINE_MARGIN_MILLISECONDS

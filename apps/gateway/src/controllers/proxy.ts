@@ -25,19 +25,19 @@ async function fetchUpstream(
   upstreamRequest: Request,
   deadlineMilliseconds: number
 ): Promise<GatewayResult<Response>> {
-  const abortProvider = new AbortController();
-  const deadline = setTimeout(() => abortProvider.abort(), deadlineMilliseconds);
+  const abortProviderCall = new AbortController();
+  const deadlineTimer = setTimeout(() => abortProviderCall.abort(), deadlineMilliseconds);
   try {
-    return succeed(await fetch(upstreamRequest, { signal: abortProvider.signal }));
+    return succeed(await fetch(upstreamRequest, { signal: abortProviderCall.signal }));
   } catch (error) {
-    if (abortProvider.signal.aborted) {
-      console.error(`Provider sent nothing within ${deadlineMilliseconds} ms`);
+    if (abortProviderCall.signal.aborted) {
+      console.error(`Provider did not answer within ${deadlineMilliseconds} ms`);
       return fail(describeFailure(504, PROVIDER_DEADLINE_MESSAGE));
     }
     console.error(`Provider request failed: ${normalizeError(error)}`);
     return fail(describeFailure(502, 'The provider could not be reached'));
   } finally {
-    clearTimeout(deadline);
+    clearTimeout(deadlineTimer);
   }
 }
 
@@ -99,7 +99,7 @@ export async function proxyProviderRequest(
 
   const upstreamResponse = await fetchUpstream(
     upstreamRequest.value,
-    dependencies.providerFirstByteDeadlineMilliseconds
+    dependencies.providerResponseDeadlineMilliseconds
   );
   if (!upstreamResponse.ok) {
     meteredCall?.refund();
