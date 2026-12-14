@@ -3,9 +3,9 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
-import { SAMPLE_API_KEY } from '@fiducy/testing';
+import { SAMPLE_API_KEY, reserveLocalPort } from '@fiducy/testing';
 import { ask, waitForKeyState } from './flow';
-import { buildPackages, chooseExamplePort } from './stack';
+import { buildPackages } from './stack';
 
 import type { Browser } from 'playwright';
 
@@ -104,7 +104,7 @@ afterAll(async () => {
 
 describe('npx fiducy init in an existing Next.js + Better Auth app', () => {
   it('adds Fiducy with new files only, migrates, and works in the browser', async () => {
-    const appPort = chooseExamplePort();
+    const appPort = reserveLocalPort();
     const appURL = `http://localhost:${appPort}`;
     createExistingApp(appPort);
     const authBefore = readFileSync(join(APP_DIRECTORY, 'lib/auth.ts'), 'utf8');
@@ -133,7 +133,7 @@ describe('npx fiducy init in an existing Next.js + Better Auth app', () => {
     const authMigration = Bun.spawnSync(['node', 'migrateAuth.mts'], { cwd: APP_DIRECTORY });
     expect(authMigration.exitCode).toBe(0);
 
-    const gatewayPort = 8950 + Math.floor(Math.random() * 40);
+    const gatewayPort = reserveLocalPort();
     const gateway = Bun.spawn(
       ['node', CLI_PATH, 'dev', '--mock', '--port', String(gatewayPort), '--origin', appURL],
       { cwd: APP_DIRECTORY, stdout: 'ignore', stderr: 'ignore' }

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 import { createLocalKeyWrapper } from '@fiducy/core';
 import { createProviderRegistry } from '@fiducy/providers';
-import { startMockProvider } from '@fiducy/testing';
+import { reserveLocalPort, startMockProvider } from '@fiducy/testing';
 
 import {
   createMemoryAppDirectory,
@@ -13,7 +13,7 @@ import {
 } from '../../gateway/src/memoryStores';
 import { createGateway } from '../../gateway/src/router';
 
-const DEMO_PORT = 4900 + Math.floor(Math.random() * 500);
+const DEMO_PORT = reserveLocalPort();
 const STARTUP_TIMEOUT_MILLISECONDS = 60000;
 
 export const DEMO_APP_ID = 'app_demo_chat';

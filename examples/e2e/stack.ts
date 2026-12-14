@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
+import { reserveLocalPort } from '@fiducy/testing';
 import { startGatewayHarness } from '../../apps/gateway/tests/harness';
 
 import type { AppRegistration } from '../../apps/gateway/src/types';
@@ -40,14 +41,10 @@ async function waitForApp(url: string, process: Bun.Subprocess) {
   throw new Error(`The example did not start at ${url}`);
 }
 
-export function chooseExamplePort(): number {
-  return 5200 + Math.floor(Math.random() * 600);
-}
-
 export async function startExample(
   example: ExampleApp,
   connection: ExampleConnection,
-  port = chooseExamplePort()
+  port = reserveLocalPort()
 ) {
   const appURL = `http://localhost:${port}`;
   EXAMPLE_REGISTRATION.allowedOrigins.push(appURL);

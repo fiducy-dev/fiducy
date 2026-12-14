@@ -3,7 +3,7 @@ import { readFileSync, statSync } from 'node:fs';
 import { networkInterfaces } from 'node:os';
 import { join } from 'node:path';
 
-import { SAMPLE_API_KEY } from '@fiducy/testing';
+import { SAMPLE_API_KEY, reserveLocalPort } from '@fiducy/testing';
 import { reportEnvironment, runDev, startDevGateway } from '../src/commands/dev.ts';
 import { describeExposedSecret } from '../src/dev/secretGuard.ts';
 import { serveOnLocalhost } from '../src/dev/server.ts';
@@ -15,10 +15,6 @@ import type { Output } from '../src/types.ts';
 afterAll(removeProjects);
 
 const silent: Output = { info: () => undefined, error: () => undefined, style: createStyle(false) };
-
-function choosePort(): number {
-  return 20000 + Math.floor(Math.random() * 20000);
-}
 
 async function storeKey(url: string, appID: string) {
   const response = await fetch(`${url}/keys`, {
@@ -72,7 +68,7 @@ describe('fiducy dev', () => {
 
   it('keeps its secrets private and its keys across restarts', async () => {
     const root = createProject({});
-    const port = choosePort();
+    const port = reserveLocalPort();
     const first = await startDevGateway(root, { port, origins: [], mock: true }, silent);
     const { data } = await storeKey(first.url, first.state.appID);
     await first.close();
@@ -101,7 +97,7 @@ describe('fiducy dev', () => {
   it('answers Gemini and OpenRouter calls with --mock', async () => {
     const gateway = await startDevGateway(
       createProject({}),
-      { port: choosePort(), origins: [], mock: true },
+      { port: reserveLocalPort(), origins: [], mock: true },
       silent
     );
     const { data } = await storeKey(gateway.url, gateway.state.appID);
@@ -128,7 +124,7 @@ describe('fiducy dev', () => {
     const root = createProject({});
     const gateway = await startDevGateway(
       root,
-      { port: choosePort(), origins: [], mock: false },
+      { port: reserveLocalPort(), origins: [], mock: false },
       silent
     );
     const health = await fetch(`http://127.0.0.1:${gateway.state.port}/health`);
@@ -155,7 +151,7 @@ describe('fiducy dev', () => {
     const root = createProject({});
     const gateway = await startDevGateway(
       root,
-      { port: choosePort(), origins: ['http://localhost:4999'], mock: false },
+      { port: reserveLocalPort(), origins: ['http://localhost:4999'], mock: false },
       output
     );
     const app = `app=${gateway.state.appID}`;
@@ -175,7 +171,7 @@ describe('fiducy dev', () => {
     const root = createProject({});
     const gateway = await startDevGateway(
       root,
-      { port: choosePort(), origins: [], mock: false },
+      { port: reserveLocalPort(), origins: [], mock: false },
       silent
     );
     const response = await fetch(`${gateway.url}/v1/chat/completions`, { method: 'POST' });
@@ -184,7 +180,7 @@ describe('fiducy dev', () => {
   });
 
   it('reports a busy port', async () => {
-    const port = choosePort();
+    const port = reserveLocalPort();
     const taken = await serveOnLocalhost(async () => new Response('busy'), '127.0.0.1', port);
     const root = createProject({});
     await expect(startDevGateway(root, { port, origins: [], mock: false }, silent)).rejects.toThrow(
