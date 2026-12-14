@@ -28,6 +28,31 @@ The key lives apart from the host so that trusting a new enclave updates the key
 
 The host runs only the gateway enclave. TLS ends inside the enclave: Caddy runs next to the gateway and keeps its certificate sealed with the KMS key, so the parent host never sees plaintext traffic or a private key. The gateway reads and writes sealed records in `KeysTable` directly and talks to the dashboard over HTTPS with a token kept in Parameter Store (`/fiducy/gateway-token`).
 
+### The key stack in Terraform
+
+`infra/terraform/key` creates the same key stack as `infra/aws/key.yaml`: the KMS key with the same
+policy statement for statement, the custodian role, the sealed records table, and the alert topic
+and audit trail.
+
+```hcl
+module "fiducy_key" {
+  source = "github.com/fiducy-dev/fiducy//infra/terraform/key"
+
+  gateway_stack_name      = "fiducy-prototype"
+  key_custodian_user_arns = ["arn:aws:iam::111122223333:user/first-custodian"]
+  alert_email             = "alerts@example.com"
+}
+```
+
+Set `enclave_image_sha384` and `enclave_config_sha384` to the `PCR0` and `PCR16` a deploy printed to
+trust a build, instead of running `pin.sh`. Both default to `none`, which refuses every enclave.
+Apply as the custodian role, with MFA, from the commit you reviewed.
+
+The gateway stack has no module yet, so create that one with CloudFormation and pass the module's
+`key_arn`, `keys_table_name` and `alert_topic_arn` outputs to it as `KeyArn`, `KeysTableName` and
+`AlertTopicArn`. A test keeps the module and the template in step: change one and `bun test` fails.
+`infra/terraform/key/README.md` lists where the two differ.
+
 ## Host the dashboard
 
 The dashboard (`apps/control-plane`) is a Node app that needs Postgres. Host it wherever you run Node apps. It needs these environment variables:
