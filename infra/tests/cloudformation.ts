@@ -46,10 +46,17 @@ const readResource = (name: string, value: unknown): CloudFormationResource => {
   if (value.Properties !== undefined && !isRecord(value.Properties)) {
     throw new Error(`The template resource ${name} has Properties that are not a mapping`);
   }
+  const readAttribute = (attribute: string) => {
+    const read = value[attribute];
+    return typeof read === 'string' ? read : undefined;
+  };
+
   return {
     Type: value.Type,
-    Condition: typeof value.Condition === 'string' ? value.Condition : undefined,
-    DeletionPolicy: typeof value.DeletionPolicy === 'string' ? value.DeletionPolicy : undefined,
+    Condition: readAttribute('Condition'),
+    DeletionPolicy: readAttribute('DeletionPolicy'),
+    UpdateReplacePolicy: readAttribute('UpdateReplacePolicy'),
+    DependsOn: value.DependsOn,
     Properties: isRecord(value.Properties) ? value.Properties : {}
   };
 };

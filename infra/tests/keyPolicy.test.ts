@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 
-import { readDenials, readStatements } from './policy';
+import { readDenials, readDeniedActions, readSingleDenial } from './policy';
 
 import { accountID, custodianRoleUniqueID, enclaveConfigSha384 } from './fixtures';
-import { enclaveImageSha384, onlyEntry, readKeyProperty } from './fixtures';
+import { enclaveImageSha384, readKeyProperty } from './fixtures';
 
 const keyPolicy = readKeyProperty('WrappingKey', ['KeyPolicy'], true);
 
@@ -19,9 +19,6 @@ const pinnedConfigAttestation = {
   StringNotEqualsIgnoreCase: { 'kms:RecipientAttestation:PCR16': enclaveConfigSha384 }
 };
 
-const readOnlyDenial = (action: string) =>
-  onlyEntry(readDenials(keyPolicy, action), `statement denying ${action}`);
-
 describe('the wrapping key policy in infra/aws/key.yaml', () => {
   for (const action of [
     'kms:PutKeyPolicy',
@@ -30,7 +27,7 @@ describe('the wrapping key policy in infra/aws/key.yaml', () => {
     'kms:CreateGrant'
   ]) {
     it(`refuses ${action} to every caller but the key custodian role and the root user`, () => {
-      const statement = readOnlyDenial(action);
+      const statement = readSingleDenial(keyPolicy, action);
 
       expect(statement.principal).toBe('*');
       expect(statement.resources).toEqual(['*']);
@@ -53,7 +50,7 @@ describe('the wrapping key policy in infra/aws/key.yaml', () => {
   });
 
   it('refuses ReEncrypt to every caller, with no condition that lets anyone past', () => {
-    const statement = readOnlyDenial('kms:ReEncrypt*');
+    const statement = readSingleDenial(keyPolicy, 'kms:ReEncrypt*');
 
     expect(statement.principal).toBe('*');
     expect(statement.resources).toEqual(['*']);
@@ -61,12 +58,7 @@ describe('the wrapping key policy in infra/aws/key.yaml', () => {
   });
 
   it('refuses these actions and no others', () => {
-    const refused = readStatements(keyPolicy)
-      .filter((statement) => statement.effect === 'Deny')
-      .flatMap((statement) => statement.actions)
-      .sort();
-
-    expect(refused).toEqual([
+    expect(readDeniedActions(keyPolicy)).toEqual([
       'kms:CreateGrant',
       'kms:Decrypt',
       'kms:Decrypt',

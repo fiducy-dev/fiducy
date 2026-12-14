@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { evaluateCondition } from './cloudformation';
 import { dropCloudFormationStatements, normalizeStatements } from './policy';
 
-import { buildContext, mainConfiguration, moduleDirectory } from './fixtures';
+import { buildKeyContext, mainConfiguration, moduleDirectory } from './fixtures';
 import { policyTemplateFiles, readKeyProperty, readModulePolicy } from './fixtures';
 import { keyTemplate } from './fixtures';
 
@@ -63,9 +63,9 @@ describe('the Terraform key module and the CloudFormation key stack policies', (
   it('turn the alerts and the audit trail on under the same conditions', () => {
     const conditions = keyTemplate.Conditions;
 
-    expect(evaluateCondition('SendAlerts', buildContext(true), conditions)).toBe(true);
-    expect(evaluateCondition('CreateAuditTrail', buildContext(true), conditions)).toBe(true);
-    expect(evaluateCondition('SendAlerts', buildContext(false), conditions)).toBe(false);
+    expect(evaluateCondition('SendAlerts', buildKeyContext(true), conditions)).toBe(true);
+    expect(evaluateCondition('CreateAuditTrail', buildKeyContext(true), conditions)).toBe(true);
+    expect(evaluateCondition('SendAlerts', buildKeyContext(false), conditions)).toBe(false);
     expect(mainConfiguration).toMatch(/send_alerts\s*=\s*var\.alert_email != ""/);
     expect(mainConfiguration).toMatch(
       /create_audit_trail\s*=\s*var\.alert_email != "" && var\.create_audit_trail/

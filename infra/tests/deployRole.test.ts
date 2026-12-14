@@ -1,14 +1,15 @@
 import { describe, expect, it } from 'bun:test';
 
-import { readDenials, readStatements } from './policy';
+import { readDeniedActions, readSingleDenial, readStatements } from './policy';
 
-import { gitHubRepository, oidcProviderArn, onlyEntry } from './fixtures';
-import { readGatewayProperty } from './fixtures';
+import { onlyEntry } from './values';
 
-const trustPolicy = readGatewayProperty('DeployerRole', ['AssumeRolePolicyDocument'], true);
-const deployPolicy = readGatewayProperty('DeployerRole', ['Policies', '0', 'PolicyDocument'], true);
+import { gitHubRepository, oidcProviderArn, readGatewayProperty } from './fixtures';
 
-const refusedActions = [
+const trustPolicy = readGatewayProperty('DeployerRole', ['AssumeRolePolicyDocument']);
+const deployPolicy = readGatewayProperty('DeployerRole', ['Policies', '0', 'PolicyDocument']);
+
+const deniedActions = [
   'kms:PutKeyPolicy',
   'kms:ScheduleKeyDeletion',
   'kms:DisableKey',
@@ -21,9 +22,9 @@ const refusedActions = [
 ];
 
 describe('the deploy role in infra/aws/stack.yaml', () => {
-  for (const action of refusedActions) {
+  for (const action of deniedActions) {
     it(`refuses ${action} on every resource, whatever else the role is granted`, () => {
-      const statement = onlyEntry(readDenials(deployPolicy, action), `statement denying ${action}`);
+      const statement = readSingleDenial(deployPolicy, action);
 
       expect(statement.resources).toEqual(['*']);
       expect(statement.condition).toBeUndefined();
@@ -31,12 +32,7 @@ describe('the deploy role in infra/aws/stack.yaml', () => {
   }
 
   it('refuses these actions and no others', () => {
-    const refused = readStatements(deployPolicy)
-      .filter((statement) => statement.effect === 'Deny')
-      .flatMap((statement) => statement.actions)
-      .sort();
-
-    expect(refused).toEqual([...refusedActions].sort());
+    expect(readDeniedActions(deployPolicy)).toEqual([...deniedActions].sort());
   });
 
   it('is assumed only by a GitHub job running in the production environment', () => {

@@ -5,7 +5,7 @@ import { evaluate, parseTemplate } from './cloudformation';
 import { renderPolicyTemplate } from './terraform';
 import { isRecord } from './values';
 
-import type { CloudFormationTemplate, EvaluationContext } from './types';
+import type { CloudFormationTemplate, EvaluationContext, GatewayOptions } from './types';
 
 const infraDirectory = join(import.meta.dir, '..');
 
@@ -58,7 +58,7 @@ export const policyTemplateFiles = [
   'key.json.tftpl'
 ];
 
-export const buildContext = (sendAlerts: boolean): EvaluationContext => ({
+export const buildKeyContext = (sendAlerts: boolean): EvaluationContext => ({
   parameters: {
     GatewayStackName: gatewayStackName,
     EnclaveImageSha384: enclaveImageSha384,
@@ -82,14 +82,17 @@ export const buildContext = (sendAlerts: boolean): EvaluationContext => ({
   }
 });
 
-export const buildGatewayContext = (sendAlerts: boolean): EvaluationContext => ({
+export const buildGatewayContext = ({
+  sendAlerts = true,
+  deployFromGitHub = true
+}: GatewayOptions = {}): EvaluationContext => ({
   parameters: {
     AmiId: 'ami-0ec3a4c0bc5f2e1d7',
     InstanceType: 'm5.xlarge',
     KeyArn: keyArn,
     GitHubRepository: gitHubRepository,
     GitHubOIDCProviderArn: '',
-    EnableGitHubDeploy: 'true',
+    EnableGitHubDeploy: deployFromGitHub ? 'true' : 'false',
     KeysTableName: keysTableName,
     AlertTopicArn: sendAlerts ? alertTopicArn : ''
   },
@@ -153,25 +156,17 @@ const readProperty = (
 };
 
 export const readKeyProperty = (resource: string, path: string[], sendAlerts: boolean): unknown =>
-  readProperty(keyTemplate, 'infra/aws/key.yaml', buildContext(sendAlerts), resource, path);
+  readProperty(keyTemplate, 'infra/aws/key.yaml', buildKeyContext(sendAlerts), resource, path);
 
 export const readGatewayProperty = (
   resource: string,
   path: string[],
-  sendAlerts: boolean
+  options: GatewayOptions = {}
 ): unknown =>
   readProperty(
     gatewayTemplate,
     'infra/aws/stack.yaml',
-    buildGatewayContext(sendAlerts),
+    buildGatewayContext(options),
     resource,
     path
   );
-
-export const onlyEntry = <Entry>(entries: Entry[], label: string): Entry => {
-  const [entry] = entries;
-  if (entries.length !== 1 || entry === undefined) {
-    throw new Error(`Expected one ${label}, found ${entries.length}`);
-  }
-  return entry;
-};

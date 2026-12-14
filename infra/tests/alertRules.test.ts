@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'bun:test';
 
-import { accountID, alertTopicArn, deployerRoleName } from './fixtures';
+import { evaluateCondition } from './cloudformation';
+
+import { accountID, alertTopicArn, buildGatewayContext } from './fixtures';
+import { deployerRoleName } from './fixtures';
 import { gatewayStackName, gatewayTemplate, hostRoleName } from './fixtures';
 import { keyArn, keysTableName, readGatewayProperty } from './fixtures';
 import { region } from './fixtures';
@@ -124,9 +127,28 @@ describe('the alert rules in infra/aws/stack.yaml', () => {
     expect(declared.sort()).toEqual(alertRules.map((rule) => [rule.resource, 'SendAlerts']).sort());
   });
 
+  it('switches the rules on when a topic is passed in and off when it is not', () => {
+    const conditions = gatewayTemplate.Conditions;
+
+    expect(evaluateCondition('SendAlerts', buildGatewayContext(), conditions)).toBe(true);
+    expect(
+      evaluateCondition('SendAlerts', buildGatewayContext({ sendAlerts: false }), conditions)
+    ).toBe(false);
+  });
+
+  it('still watches the custodian role and the host role with no deploy from GitHub', () => {
+    const roleNames = readGatewayProperty(
+      'RoleChangeAlert',
+      ['EventPattern', 'detail', 'requestParameters', 'roleName'],
+      { deployFromGitHub: false }
+    );
+
+    expect(roleNames).toEqual([`${gatewayStackName}-key-custodian`, hostRoleName]);
+  });
+
   for (const rule of alertRules) {
     it(`emails the alert topic when ${rule.watches}`, () => {
-      const read = (path: string[]) => readGatewayProperty(rule.resource, path, true);
+      const read = (path: string[]) => readGatewayProperty(rule.resource, path);
 
       expect(read(['EventPattern', 'source'])).toEqual(rule.sources);
       expect(read(['EventPattern', 'detail-type'])).toEqual(['AWS API Call via CloudTrail']);

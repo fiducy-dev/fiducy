@@ -12,7 +12,14 @@ export interface CloudFormationResource {
   Type: string;
   Condition?: string;
   DeletionPolicy?: string;
+  UpdateReplacePolicy?: string;
+  DependsOn?: unknown;
   Properties: Record<string, unknown>;
+}
+
+export interface GatewayOptions {
+  sendAlerts?: boolean;
+  deployFromGitHub?: boolean;
 }
 
 export interface EvaluationContext {

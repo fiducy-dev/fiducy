@@ -1,4 +1,4 @@
-import { isRecord, toList } from './values';
+import { isRecord, onlyEntry, toList } from './values';
 
 import type { NormalizedStatement, PolicyStatement } from './types';
 
@@ -46,6 +46,15 @@ export const readDenials = (document: unknown, action: string): PolicyStatement[
   readStatements(document).filter(
     (statement) => statement.effect === 'Deny' && statement.actions.includes(action)
   );
+
+export const readSingleDenial = (document: unknown, action: string): PolicyStatement =>
+  onlyEntry(readDenials(document, action), `statement denying ${action}`);
+
+export const readDeniedActions = (document: unknown): string[] =>
+  readStatements(document)
+    .filter((statement) => statement.effect === 'Deny')
+    .flatMap((statement) => statement.actions)
+    .sort();
 
 const normalizeStatement = (statement: PolicyStatement): NormalizedStatement => ({
   ...statement,

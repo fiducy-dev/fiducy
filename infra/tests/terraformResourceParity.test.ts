@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 
 import { readAttribute, readNestedBlock, readResourceBlock } from './terraform';
+import { onlyEntry } from './values';
 
 import { alertEmail, gatewayStackName, mainConfiguration } from './fixtures';
-import { onlyEntry, publicAccessFlags } from './fixtures';
+import { publicAccessFlags } from './fixtures';
 import { keyTemplate, readKeyProperty } from './fixtures';
 
 import type { AlertTopicProperties, AuditBucketProperties } from './types';
@@ -115,7 +116,10 @@ describe('the Terraform key module and the CloudFormation key stack resources', 
 
   it('keep the key, the table, the log bucket and the alert topic on a teardown', () => {
     const retainedByStack = Object.entries(keyTemplate.Resources)
-      .filter(([, resource]) => resource.DeletionPolicy === 'Retain')
+      .filter(
+        ([, resource]) =>
+          resource.DeletionPolicy === 'Retain' && resource.UpdateReplacePolicy === 'Retain'
+      )
       .map(([name]) => name);
     const retainedByModule: [string, string][] = [
       ['aws_kms_key', 'wrapping'],
