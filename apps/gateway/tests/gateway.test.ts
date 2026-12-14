@@ -71,7 +71,7 @@ describe('calling providers through the gateway with official SDKs', () => {
     const parts: string[] = [];
     for await (const chunk of stream) parts.push(chunk.choices[0]?.delta.content ?? '');
     expect(parts.join('')).toBe('Here is a summary.');
-    await Bun.sleep(10);
+    await harness.flushWrites();
     const lastEvent = harness.usageLedger.listEvents().at(-1);
     expect(lastEvent?.usage).toEqual({ inputTokens: 41, outputTokens: 17 });
     expect(JSON.stringify(lastEvent)).not.toContain('Summarise');

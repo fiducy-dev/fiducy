@@ -8,8 +8,9 @@ import {
   createMemoryUsageLedger
 } from '../src/memoryStores';
 import { createGateway } from '../src/router';
+import { createBackgroundWriteTracker } from './backgroundWrites';
 
-import type { AppRegistration, RateLimiter, SpendCounter } from '../src/types';
+import type { AppRegistration, RateLimiter, SpendCounter, UsageEvent } from '../src/types';
 import type { StoreKeyResponseBody } from './types';
 
 export const CHAT_APP: AppRegistration = {
@@ -36,8 +37,17 @@ export async function startGatewayHarness(
   spendCounter?: SpendCounter
 ) {
   const mockProvider = startMockProvider();
-  const usageLedger = createMemoryUsageLedger();
+  const memoryUsageLedger = createMemoryUsageLedger();
   const keyStore = createMemoryKeyStore();
+  const { trackWrite, flushWrites } = createBackgroundWriteTracker();
+  const usageLedger = {
+    ...memoryUsageLedger,
+    recordUsage: (event: UsageEvent) => trackWrite(memoryUsageLedger.recordUsage(event))
+  };
+  const trackedSpendCounter: SpendCounter | undefined = spendCounter && {
+    reserveSpend: spendCounter.reserveSpend,
+    adjustSpend: (charges) => trackWrite(spendCounter.adjustSpend(charges))
+  };
   const gateway = createGateway({
     keyWrapper: createLocalKeyWrapper(crypto.getRandomValues(new Uint8Array(32))),
     keyStore,
@@ -51,7 +61,7 @@ export async function startGatewayHarness(
     }),
     controlPlaneToken: CONTROL_PLANE_TOKEN,
     rateLimiter,
-    spendCounter
+    spendCounter: trackedSpendCounter
   });
   const server = Bun.serve({ port: 0, fetch: gateway });
   const gatewayURL = `http://localhost:${server.port}`;
@@ -75,5 +85,5 @@ export async function startGatewayHarness(
     mockProvider.server.stop(true);
   };
 
-  return { gatewayURL, mockProvider, usageLedger, keyStore, storeKey, stop };
+  return { gatewayURL, mockProvider, usageLedger, keyStore, storeKey, flushWrites, stop };
 }

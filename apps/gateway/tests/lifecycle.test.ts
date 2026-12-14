@@ -41,7 +41,7 @@ describe('monthly request limits', () => {
         body.data.handle
       );
       await response.text();
-      await Bun.sleep(5);
+      await harness.flushWrites();
       statuses.push(response.status);
     }
     expect(statuses).toEqual([200, 200, 200, 429]);
