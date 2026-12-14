@@ -90,7 +90,7 @@ describe('wrapping share B with KMS', () => {
     expect(await decryptBootSecret(kms.client, KEY_ID, ciphertext, 'gateway-token')).toBe(
       'token_123'
     );
-    expect(decryptBootSecret(kms.client, KEY_ID, ciphertext, 'other')).rejects.toThrow();
+    await expect(decryptBootSecret(kms.client, KEY_ID, ciphertext, 'other')).rejects.toThrow();
   });
 });
 

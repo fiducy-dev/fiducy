@@ -61,6 +61,7 @@ describe('calling providers through the gateway with official SDKs', () => {
   });
 
   it('streams an OpenAI reply and records token usage without prompts', async () => {
+    const eventCountBefore = harness.usageLedger.listEvents().length;
     const stream = await createOpenAIClient(CHAT_APP.appSecret, chatHandle).chat.completions.create(
       {
         model: 'gpt-4o-mini',
@@ -71,8 +72,10 @@ describe('calling providers through the gateway with official SDKs', () => {
     const parts: string[] = [];
     for await (const chunk of stream) parts.push(chunk.choices[0]?.delta.content ?? '');
     expect(parts.join('')).toBe('Here is a summary.');
-    await Bun.sleep(10);
-    const lastEvent = harness.usageLedger.listEvents().at(-1);
+    await harness.flushWrites();
+    const events = harness.usageLedger.listEvents();
+    expect(events.length).toBe(eventCountBefore + 1);
+    const lastEvent = events.at(-1);
     expect(lastEvent?.usage).toEqual({ inputTokens: 41, outputTokens: 17 });
     expect(JSON.stringify(lastEvent)).not.toContain('Summarise');
   });

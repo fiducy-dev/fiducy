@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
-import { SAMPLE_API_KEY } from '@fiducy/testing';
+import { SAMPLE_API_KEY, flipByteInBase64URL } from '@fiducy/testing';
 import { startGatewayHarness } from './harness';
 
 import type { SealedRecord } from '@fiducy/core';
@@ -78,7 +78,7 @@ describe('apps that store their own sealed records', () => {
 
   it('refuses a tampered record', async () => {
     const { handle, record } = await sealForApp();
-    const tampered = { ...record, ciphertext: `${record.ciphertext.slice(0, -2)}AA` };
+    const tampered = { ...record, ciphertext: flipByteInBase64URL(record.ciphertext, 0) };
     expect((await callProvider(handle, encodeRecord(tampered))).status).toBe(403);
   });
 

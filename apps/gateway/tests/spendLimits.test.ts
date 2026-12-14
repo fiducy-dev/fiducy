@@ -88,7 +88,7 @@ describe('an app with spend limits', () => {
     expect(response.status).toBe(200);
     const forwarded = JSON.parse(harness.mockProvider.recordedRequests.at(-1)?.body ?? '{}');
     expect(forwarded.max_tokens).toBe(1000);
-    await Bun.sleep(10);
+    await harness.flushWrites();
     expect(readKeySpend()).toBe(Math.ceil(9 * 0.15 + 3 * 0.6));
   });
 
@@ -100,7 +100,7 @@ describe('an app with spend limits', () => {
       messages: [{ role: 'user', content: 'Summarise this' }]
     });
     await response.text();
-    await Bun.sleep(10);
+    await harness.flushWrites();
     const forwarded = JSON.parse(harness.mockProvider.recordedRequests.at(-1)?.body ?? '{}');
     expect(forwarded.stream_options).toEqual({ include_usage: true });
     expect(readKeySpend() - before).toBe(Math.ceil(41 * 0.15 + 17 * 0.6));
@@ -141,7 +141,7 @@ describe('an app with spend limits', () => {
       body: JSON.stringify({ model: 'claude-sonnet-4-5', messages: [] })
     });
     expect(response.status).toBe(404);
-    await Bun.sleep(10);
+    await harness.flushWrites();
     expect(readKeySpend()).toBe(before);
   });
 

@@ -4,10 +4,10 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { chromium } from 'playwright';
 
-import { SAMPLE_API_KEY } from '@fiducy/testing';
+import { SAMPLE_API_KEY, reserveLocalPort } from '@fiducy/testing';
 import { EXAMPLE_APPS } from './examples';
 import { STALE_KEY_MESSAGE, ask, signInAndConnectKey, waitForKeyState } from './flow';
-import { buildPackages, chooseExamplePort, startExample } from './stack';
+import { buildPackages, startExample } from './stack';
 
 import type { Browser } from 'playwright';
 
@@ -54,9 +54,9 @@ for (const example of EXAMPLE_APPS.filter(({ name }) => selectedNames.includes(n
   describe(`npx fiducy dev with the ${example.name} example`, () => {
     it('serves the widget and model calls, keeps keys across restarts, and heals', async () => {
       projectRoot = mkdtempSync(join(tmpdir(), 'fiducy-cli-dev-'));
-      const gatewayPort = 8800 + Math.floor(Math.random() * 150);
+      const gatewayPort = reserveLocalPort();
       const gatewayURL = `http://localhost:${gatewayPort}`;
-      const examplePort = chooseExamplePort();
+      const examplePort = reserveLocalPort();
       const origin = `http://localhost:${examplePort}`;
       let gateway = startDevGateway(gatewayPort, origin);
       await waitForGateway(gatewayURL);
