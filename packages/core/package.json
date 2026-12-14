@@ -26,6 +26,9 @@
       "default": "./dist/attestation/index.js"
     }
   },
+  "devDependencies": {
+    "@fiducy/testing": "0.1.0"
+  },
   "files": ["dist", "src"],
   "publishConfig": {
     "access": "public"
