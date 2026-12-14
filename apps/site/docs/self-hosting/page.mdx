@@ -44,14 +44,29 @@ module "fiducy_key" {
 }
 ```
 
-Set `enclave_image_sha384` and `enclave_config_sha384` to the `PCR0` and `PCR16` a deploy printed to
-trust a build, instead of running `pin.sh`. Both default to `none`, which refuses every enclave.
-Apply as the custodian role, with MFA, from the commit you reviewed.
+`enclave_image_sha384` and `enclave_config_sha384` are the hashes the key policy allows
+`kms:Decrypt` for. Both default to `none`, which refuses every enclave. To trust a build, set them
+to the `PCR0` and `PCR16` the deploy printed, then apply the key on its own as the custodian role,
+with MFA, from the commit you reviewed:
 
-The gateway stack has no module yet, so create that one with CloudFormation and pass the module's
-`key_arn`, `keys_table_name` and `alert_topic_arn` outputs to it as `KeyArn`, `KeysTableName` and
-`AlertTopicArn`. A test keeps the module and the template in step: change one and `bun test` fails.
-`infra/terraform/key/README.md` lists where the two differ.
+```bash
+terraform apply -refresh=false -target=module.fiducy_key.aws_kms_key.wrapping
+```
+
+The custodian role can read nothing else in the module, which is why the apply is targeted and skips
+the refresh. This writes the key policy and nothing more. `pin.sh` also republishes the enclave
+config and restarts the enclave on the host, and this does not, so restart the enclave there
+yourself afterwards. Until you do, the host keeps running an image the key now refuses and the
+gateway cannot open any stored key.
+
+The gateway stack has no module. Create it from `infra/aws/stack.yaml` yourself, with `AmiId`,
+`KeyArn`, `KeysTableName` and `AlertTopicArn` from the module's outputs. Do not run
+`infra/aws/deploy.sh` before that stack exists: it creates its own CloudFormation key stack, whose
+custodian role has the same name as the module's and fails.
+
+A test keeps the two in step. Change the key policy, the custodian's rights, the table's key or TTL,
+the log bucket's rules or the alert address on one side and `bun test` fails.
+`infra/terraform/key/README.md` lists where the two differ on purpose.
 
 ## Host the dashboard
 

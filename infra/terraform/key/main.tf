@@ -146,6 +146,8 @@ resource "aws_s3_bucket_policy" "audit" {
   policy = templatefile("${path.module}/policies/audit-bucket.json.tftpl", merge(local.deployment, {
     audit_bucket_arn = aws_s3_bucket.audit[0].arn
   }))
+
+  depends_on = [aws_s3_bucket_lifecycle_configuration.audit]
 }
 
 resource "aws_cloudtrail" "audit" {
@@ -189,4 +191,6 @@ resource "aws_sns_topic_policy" "alerts" {
     alert_topic_arn          = aws_sns_topic.alerts[0].arn
     custodian_role_unique_id = aws_iam_role.key_custodian.unique_id
   }))
+
+  depends_on = [aws_sns_topic_subscription.alert_email]
 }

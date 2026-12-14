@@ -17,6 +17,15 @@ export const custodianUserArns = [`arn:aws:iam::${accountID}:user/first-custodia
 export const alertTopicArn = `arn:aws:sns:${region}:${accountID}:${gatewayStackName}-alerts`;
 export const auditBucketName = `${gatewayStackName}-audit-abc123`;
 
+export const alertEmail = 'alerts@fiducy.example';
+
+export const publicAccessFlags = [
+  ['BlockPublicAcls', 'block_public_acls'],
+  ['BlockPublicPolicy', 'block_public_policy'],
+  ['IgnorePublicAcls', 'ignore_public_acls'],
+  ['RestrictPublicBuckets', 'restrict_public_buckets']
+] as const;
+
 const enclaveImageSha384 = 'c7b1a9';
 const enclaveConfigSha384 = 'f04e22';
 
@@ -41,7 +50,7 @@ export const buildContext = (sendAlerts: boolean): EvaluationContext => ({
     EnclaveImageSha384: enclaveImageSha384,
     EnclaveConfigSha384: enclaveConfigSha384,
     KeyCustodianUserArns: custodianUserArns,
-    AlertEmail: sendAlerts ? 'alerts@fiducy.example' : '',
+    AlertEmail: sendAlerts ? alertEmail : '',
     CreateAuditTrail: 'true'
   },
   pseudoParameters: {
@@ -77,7 +86,11 @@ export const readModulePolicy = (file: string): unknown =>
     terraformValues
   );
 
-export const readStackPolicy = (resource: string, path: string[], sendAlerts: boolean): unknown => {
+export const readStackProperty = (
+  resource: string,
+  path: string[],
+  sendAlerts: boolean
+): unknown => {
   const properties = stackTemplate.Resources[resource]?.Properties;
   if (properties === undefined) {
     throw new Error(`infra/aws/key.yaml has no resource ${resource}`);

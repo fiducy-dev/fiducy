@@ -36,6 +36,23 @@ export interface NormalizedStatement {
   condition: string;
 }
 
+export interface KeyProperties {
+  PendingWindowInDays: number;
+  BypassPolicyLockoutSafetyCheck: boolean;
+  Tags: { Key: string; Value: string }[];
+}
+
+export interface AuditBucketProperties {
+  VersioningConfiguration: { Status: string };
+  PublicAccessBlockConfiguration: Record<string, boolean>;
+  LifecycleConfiguration: { Rules: { Id: string; Status: string; ExpirationInDays: number }[] };
+}
+
+export interface AlertTopicProperties {
+  DisplayName: string;
+  Subscription: { Protocol: string; Endpoint: string }[];
+}
+
 export interface KeysTableProperties {
   BillingMode: string;
   AttributeDefinitions: { AttributeName: string; AttributeType: string }[];

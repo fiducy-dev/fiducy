@@ -3,8 +3,8 @@ variable "gateway_stack_name" {
   description = "Name of the gateway deployment this key serves. Names the custodian role and tags the key"
 
   validation {
-    condition     = can(regex("^[a-zA-Z][a-zA-Z0-9-]{0,112}$", var.gateway_stack_name))
-    error_message = "gateway_stack_name must start with a letter and hold only letters, digits and hyphens."
+    condition     = can(regex("^[a-z][a-z0-9-]{0,35}$", var.gateway_stack_name))
+    error_message = "gateway_stack_name must start with a lowercase letter, hold only lowercase letters, digits and hyphens, and stay under 37 characters so the role name fits IAM and the bucket prefix fits S3."
   }
 }
 
