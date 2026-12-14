@@ -6,25 +6,25 @@ import { evaluateCondition } from './cloudformation';
 import { dropCloudFormationStatements, normalizeStatements } from './policy';
 
 import { buildContext, mainConfiguration, moduleDirectory } from './fixtures';
-import { policyTemplateFiles, readModulePolicy, readStackProperty } from './fixtures';
-import { stackTemplate } from './fixtures';
+import { policyTemplateFiles, readKeyProperty, readModulePolicy } from './fixtures';
+import { keyTemplate } from './fixtures';
 
 describe('the Terraform key module and the CloudFormation key stack policies', () => {
   it('give the wrapping key the same policy, statement for statement', () => {
     expect(normalizeStatements(readModulePolicy('key.json.tftpl'))).toEqual(
-      normalizeStatements(readStackProperty('WrappingKey', ['KeyPolicy'], true))
+      normalizeStatements(readKeyProperty('WrappingKey', ['KeyPolicy'], true))
     );
   });
 
   it('let the same people assume the key custodian role, with MFA', () => {
     expect(normalizeStatements(readModulePolicy('custodian-trust.json.tftpl'))).toEqual(
-      normalizeStatements(readStackProperty('KeyCustodianRole', ['AssumeRolePolicyDocument'], true))
+      normalizeStatements(readKeyProperty('KeyCustodianRole', ['AssumeRolePolicyDocument'], true))
     );
   });
 
   for (const sendAlerts of [true, false]) {
     it(`grant the key custodian the same rights with alerts ${sendAlerts ? 'on' : 'off'}`, () => {
-      const fromStack = readStackProperty(
+      const fromStack = readKeyProperty(
         'KeyCustodianRole',
         ['Policies', '0', 'PolicyDocument'],
         sendAlerts
@@ -42,13 +42,13 @@ describe('the Terraform key module and the CloudFormation key stack policies', (
 
   it('give the audit log bucket the same policy', () => {
     expect(normalizeStatements(readModulePolicy('audit-bucket.json.tftpl'))).toEqual(
-      normalizeStatements(readStackProperty('AuditBucketPolicy', ['PolicyDocument'], true))
+      normalizeStatements(readKeyProperty('AuditBucketPolicy', ['PolicyDocument'], true))
     );
   });
 
   it('give the alert topic the same policy', () => {
     expect(normalizeStatements(readModulePolicy('alert-topic.json.tftpl'))).toEqual(
-      normalizeStatements(readStackProperty('AlertTopicPolicy', ['PolicyDocument'], true))
+      normalizeStatements(readKeyProperty('AlertTopicPolicy', ['PolicyDocument'], true))
     );
   });
 
@@ -61,7 +61,7 @@ describe('the Terraform key module and the CloudFormation key stack policies', (
   });
 
   it('turn the alerts and the audit trail on under the same conditions', () => {
-    const conditions = stackTemplate.Conditions;
+    const conditions = keyTemplate.Conditions;
 
     expect(evaluateCondition('SendAlerts', buildContext(true), conditions)).toBe(true);
     expect(evaluateCondition('CreateAuditTrail', buildContext(true), conditions)).toBe(true);

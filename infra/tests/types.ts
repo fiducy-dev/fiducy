@@ -22,9 +22,13 @@ export interface EvaluationContext {
   resourceAttributes: Record<string, string>;
 }
 
-export interface PolicyDocument {
-  Version: string;
-  Statement: unknown;
+export interface PolicyStatement {
+  sid: string;
+  effect: string;
+  principal: unknown;
+  actions: string[];
+  resources: string[];
+  condition: unknown;
 }
 
 export interface NormalizedStatement {
@@ -34,6 +38,19 @@ export interface NormalizedStatement {
   actions: string[];
   resources: string[];
   condition: string;
+}
+
+export interface AlertRuleScope {
+  path: string[];
+  value: unknown;
+}
+
+export interface AlertRuleExpectation {
+  resource: string;
+  watches: string;
+  sources: string[];
+  events: string[];
+  scopes: AlertRuleScope[];
 }
 
 export interface KeyProperties {

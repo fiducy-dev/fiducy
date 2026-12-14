@@ -1,4 +1,6 @@
-import type { NormalizedStatement, PolicyDocument } from './types';
+import { isRecord, toList } from './values';
+
+import type { NormalizedStatement, PolicyStatement } from './types';
 
 const stableStringify = (value: unknown): string => {
   if (Array.isArray(value)) {
@@ -14,34 +16,46 @@ const stableStringify = (value: unknown): string => {
 };
 
 const toSortedStrings = (value: unknown): string[] =>
-  (Array.isArray(value) ? value : [value]).map((entry) => String(entry)).sort();
+  toList(value)
+    .map((entry) => String(entry))
+    .sort();
 
-const normalizeStatement = (statement: unknown): NormalizedStatement => {
-  const fields = statement as Record<string, unknown>;
-  if (typeof fields.Effect !== 'string') {
+const readStatement = (statement: unknown): PolicyStatement => {
+  if (!isRecord(statement) || typeof statement.Effect !== 'string') {
     throw new Error(`A policy statement has no Effect: ${stableStringify(statement)}`);
   }
   return {
-    sid: typeof fields.Sid === 'string' ? fields.Sid : '',
-    effect: fields.Effect,
-    principal: stableStringify(fields.Principal ?? null),
-    actions: toSortedStrings(fields.Action),
-    resources: fields.Resource === undefined ? [] : toSortedStrings(fields.Resource),
-    condition: stableStringify(fields.Condition ?? null)
+    sid: typeof statement.Sid === 'string' ? statement.Sid : '',
+    effect: statement.Effect,
+    principal: statement.Principal,
+    actions: toSortedStrings(statement.Action),
+    resources: statement.Resource === undefined ? [] : toSortedStrings(statement.Resource),
+    condition: statement.Condition
   };
 };
 
-const statementsOf = (document: unknown): unknown[] => {
-  const statements = (document as PolicyDocument).Statement;
+export const readStatements = (document: unknown): PolicyStatement[] => {
+  const statements = isRecord(document) ? document.Statement : undefined;
   if (!Array.isArray(statements)) {
     throw new Error('A policy document has no Statement list');
   }
-  return statements;
+  return statements.map(readStatement);
 };
+
+export const readDenials = (document: unknown, action: string): PolicyStatement[] =>
+  readStatements(document).filter(
+    (statement) => statement.effect === 'Deny' && statement.actions.includes(action)
+  );
+
+const normalizeStatement = (statement: PolicyStatement): NormalizedStatement => ({
+  ...statement,
+  principal: stableStringify(statement.principal ?? null),
+  condition: stableStringify(statement.condition ?? null)
+});
 
 export const normalizeStatements = (...documents: unknown[]): NormalizedStatement[] =>
   documents
-    .flatMap(statementsOf)
+    .flatMap(readStatements)
     .map(normalizeStatement)
     .sort((left, right) => stableStringify(left).localeCompare(stableStringify(right)));
 

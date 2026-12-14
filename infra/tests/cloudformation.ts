@@ -1,6 +1,10 @@
 import { parse } from 'yaml';
 
-import type { CloudFormationIntrinsic, CloudFormationTemplate, EvaluationContext } from './types';
+import { isRecord, toList } from './values';
+
+import type { CollectionTag, ScalarTag, Tags } from 'yaml';
+import type { CloudFormationIntrinsic, CloudFormationResource } from './types';
+import type { CloudFormationTemplate, EvaluationContext } from './types';
 
 const intrinsicNames = [
   'Ref',
@@ -16,28 +20,58 @@ const intrinsicNames = [
   'Join'
 ];
 
-const collections = [undefined, 'seq', 'map'] as const;
-
 export const noValue = Symbol('AWS::NoValue');
 
-const toPlainValue = (value: unknown): unknown =>
-  typeof value === 'object' && value !== null && 'toJSON' in value
-    ? (value as { toJSON: () => unknown }).toJSON()
-    : value;
+const scalarTag = (name: string): ScalarTag => ({
+  tag: `!${name}`,
+  resolve: (argument) => ({ intrinsic: name, argument })
+});
 
-const customTags = intrinsicNames.flatMap((name) =>
-  collections.map((collection) => ({
-    tag: `!${name}`,
-    collection,
-    resolve: (argument: unknown) => ({ intrinsic: name, argument: toPlainValue(argument) })
-  }))
-);
+const collectionTag = (name: string, collection: 'seq' | 'map'): CollectionTag => ({
+  tag: `!${name}`,
+  collection,
+  resolve: (argument) => ({ intrinsic: name, argument: argument.toJSON() })
+});
 
-export const parseTemplate = (source: string): CloudFormationTemplate =>
-  parse(source, { customTags: customTags as never }) as CloudFormationTemplate;
+const customTags: Tags = intrinsicNames.flatMap((name) => [
+  scalarTag(name),
+  collectionTag(name, 'seq'),
+  collectionTag(name, 'map')
+]);
+
+const readResource = (name: string, value: unknown): CloudFormationResource => {
+  if (!isRecord(value) || typeof value.Type !== 'string') {
+    throw new Error(`The template resource ${name} has no Type`);
+  }
+  if (value.Properties !== undefined && !isRecord(value.Properties)) {
+    throw new Error(`The template resource ${name} has Properties that are not a mapping`);
+  }
+  return {
+    Type: value.Type,
+    Condition: typeof value.Condition === 'string' ? value.Condition : undefined,
+    DeletionPolicy: typeof value.DeletionPolicy === 'string' ? value.DeletionPolicy : undefined,
+    Properties: isRecord(value.Properties) ? value.Properties : {}
+  };
+};
+
+export const parseTemplate = (source: string): CloudFormationTemplate => {
+  const document = parse(source, { customTags });
+  if (!isRecord(document) || !isRecord(document.Resources)) {
+    throw new Error('A CloudFormation template must have a Resources section');
+  }
+  return {
+    Conditions: isRecord(document.Conditions) ? document.Conditions : {},
+    Resources: Object.fromEntries(
+      Object.entries(document.Resources).map(([name, resource]) => [
+        name,
+        readResource(name, resource)
+      ])
+    )
+  };
+};
 
 const isIntrinsic = (node: unknown): node is CloudFormationIntrinsic =>
-  typeof node === 'object' && node !== null && 'intrinsic' in node && 'argument' in node;
+  isRecord(node) && 'intrinsic' in node && 'argument' in node;
 
 const lookupName = (name: string, context: EvaluationContext): string | string[] => {
   const found =
@@ -73,7 +107,7 @@ export const evaluate = (
   if (Array.isArray(node)) {
     return node.map(resolve).filter((entry) => entry !== noValue);
   }
-  if (typeof node === 'object' && node !== null) {
+  if (isRecord(node)) {
     const entries = Object.entries(node)
       .map(([key, value]) => [key, resolve(value)] as const)
       .filter(([, value]) => value !== noValue);
@@ -113,30 +147,29 @@ const evaluateIntrinsic = (
     return substitute(String(argument), context);
   }
   if (node.intrinsic === 'GetAtt') {
-    return lookupName(
-      Array.isArray(argument) ? (argument as string[]).join('.') : String(argument),
-      context
-    );
+    return lookupName(toList(argument).map(String).join('.'), context);
   }
   if (node.intrinsic === 'Condition') {
     return evaluateCondition(String(argument), context, conditions);
   }
   if (node.intrinsic === 'If') {
-    const [name, whenTrue, whenFalse] = argument as [string, unknown, unknown];
-    return evaluateCondition(name, context, conditions) ? resolve(whenTrue) : resolve(whenFalse);
+    const [name, whenTrue, whenFalse] = toList(argument);
+    return evaluateCondition(String(name), context, conditions)
+      ? resolve(whenTrue)
+      : resolve(whenFalse);
   }
   if (node.intrinsic === 'Equals') {
-    const [left, right] = (argument as unknown[]).map(resolve);
+    const [left, right] = toList(argument).map(resolve);
     return JSON.stringify(left) === JSON.stringify(right);
   }
   if (node.intrinsic === 'Not') {
-    return !(argument as unknown[]).map(resolve)[0];
+    return !toList(argument).map(resolve)[0];
   }
   if (node.intrinsic === 'And') {
-    return (argument as unknown[]).map(resolve).every(Boolean);
+    return toList(argument).map(resolve).every(Boolean);
   }
   if (node.intrinsic === 'Or') {
-    return (argument as unknown[]).map(resolve).some(Boolean);
+    return toList(argument).map(resolve).some(Boolean);
   }
   throw new Error(`The parity test does not understand Fn::${node.intrinsic}`);
 };

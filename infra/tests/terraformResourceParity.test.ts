@@ -4,15 +4,14 @@ import { readAttribute, readNestedBlock, readResourceBlock } from './terraform';
 
 import { alertEmail, gatewayStackName, mainConfiguration } from './fixtures';
 import { onlyEntry, publicAccessFlags } from './fixtures';
-import { readStackProperty, stackTemplate } from './fixtures';
+import { keyTemplate, readKeyProperty } from './fixtures';
 
 import type { AlertTopicProperties, AuditBucketProperties } from './types';
 import type { KeyProperties, KeysTableProperties } from './types';
 
 const readKeysTableBlock = () => readResourceBlock(mainConfiguration, 'aws_dynamodb_table', 'keys');
 
-const readKeysTableProperties = () =>
-  readStackProperty('KeysTable', [], true) as KeysTableProperties;
+const readKeysTableProperties = () => readKeyProperty('KeysTable', [], true) as KeysTableProperties;
 
 describe('the Terraform key module and the CloudFormation key stack resources', () => {
   it('build the sealed records table on the same key, billing and expiry', () => {
@@ -53,7 +52,7 @@ describe('the Terraform key module and the CloudFormation key stack resources', 
 
   it('create the wrapping key with the same waiting period, bypass and tag', () => {
     const keyBlock = readResourceBlock(mainConfiguration, 'aws_kms_key', 'wrapping');
-    const properties = readStackProperty('WrappingKey', [], true) as KeyProperties;
+    const properties = readKeyProperty('WrappingKey', [], true) as KeyProperties;
     const tag = onlyEntry(properties.Tags, 'key tag');
 
     expect(readAttribute(keyBlock, 'deletion_window_in_days')).toBe(
@@ -67,7 +66,7 @@ describe('the Terraform key module and the CloudFormation key stack resources', 
   });
 
   it('configure the audit log bucket the same way, old versions included', () => {
-    const properties = readStackProperty('AuditBucket', [], true) as AuditBucketProperties;
+    const properties = readKeyProperty('AuditBucket', [], true) as AuditBucketProperties;
     const versioning = readResourceBlock(mainConfiguration, 'aws_s3_bucket_versioning', 'audit');
     const accessBlock = readResourceBlock(
       mainConfiguration,
@@ -105,7 +104,7 @@ describe('the Terraform key module and the CloudFormation key stack resources', 
       'aws_sns_topic_subscription',
       'alert_email'
     );
-    const properties = readStackProperty('AlertTopic', [], true) as AlertTopicProperties;
+    const properties = readKeyProperty('AlertTopic', [], true) as AlertTopicProperties;
     const subscription = onlyEntry(properties.Subscription, 'topic subscription');
 
     expect(readAttribute(topicBlock, 'display_name')).toBe(properties.DisplayName);
@@ -115,7 +114,7 @@ describe('the Terraform key module and the CloudFormation key stack resources', 
   });
 
   it('keep the key, the table, the log bucket and the alert topic on a teardown', () => {
-    const retainedByStack = Object.entries(stackTemplate.Resources)
+    const retainedByStack = Object.entries(keyTemplate.Resources)
       .filter(([, resource]) => resource.DeletionPolicy === 'Retain')
       .map(([name]) => name);
     const retainedByModule: [string, string][] = [
