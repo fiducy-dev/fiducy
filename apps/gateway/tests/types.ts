@@ -17,3 +17,9 @@ export interface ReceivedUsageEvent {
 export interface ReceivedUsageBatch {
   events: ReceivedUsageEvent[];
 }
+
+export interface GatewayRoute {
+  method: string;
+  path: string;
+  pathExpression: string;
+}
