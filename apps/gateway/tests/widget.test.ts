@@ -2,7 +2,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { chromium } from 'playwright';
 
 import { SAMPLE_API_KEY } from '@fiducy/testing';
-import { WIDGET_DEFAULT_HEIGHT } from '@fiducy/widget/constants';
 import { startGatewayHarness } from './harness';
 import { startHostPage } from './hostPage';
 
@@ -14,6 +13,14 @@ let hostPage: Awaited<ReturnType<typeof startHostPage>>;
 let browser: Browser;
 
 const MINIMUM_TOUCH_TARGET_PIXELS = 44;
+const WAIT_UNTIL_FRAME_FITS_CONTENT = `new Promise((resolve) => {
+  const check = () => {
+    const contentHeight = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    if (contentHeight === window.innerHeight) return resolve(contentHeight);
+    requestAnimationFrame(check);
+  };
+  check();
+})`;
 
 const widgetApp: AppRegistration = {
   appID: 'app_widgetdemo',
@@ -108,12 +115,10 @@ describe('the embedded key widget', () => {
     const page = await browser.newPage();
     await page.goto(hostPage.hostURL);
     await page.frameLocator('iframe').getByLabel('Your API key').waitFor();
-    await page.waitForFunction(
-      `document.querySelector('iframe').style.height !== '${WIDGET_DEFAULT_HEIGHT}'`
-    );
-    const contentHeight = await page
-      .frame({ url: /\/widget/ })
-      ?.evaluate<number>('Math.ceil(document.documentElement.getBoundingClientRect().height)');
+    const widgetFrame = page.frame({ url: /\/widget/ });
+    if (!widgetFrame) throw new Error('the widget frame never loaded');
+    await widgetFrame.evaluate('document.fonts.ready.then(() => true)');
+    const contentHeight = await widgetFrame.evaluate<number>(WAIT_UNTIL_FRAME_FITS_CONTENT);
     const frameHeight = (await page.locator('iframe').boundingBox())?.height;
     expect(frameHeight).toBe(contentHeight);
     await page.close();
