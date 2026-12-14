@@ -23,6 +23,11 @@ function createWidgetFrame(gatewayURL: string, appID: string): HTMLIFrameElement
   return iframe;
 }
 
+function resizeWidgetFrame(iframe: HTMLIFrameElement, height: number): void {
+  if (!Number.isFinite(height) || height <= 0) return;
+  iframe.style.height = `${Math.ceil(height)}px`;
+}
+
 /** Fails early with a clear message instead of the browser's "undefined is not a valid URL". */
 function assertWidgetOptions(gatewayURL: string, appID: string): void {
   if (!gatewayURL)
@@ -52,6 +57,8 @@ export function mountKeyWidget(options: MountKeyWidgetOptions): MountedKeyWidget
     if (event.data?.type === WIDGET_MESSAGE_TYPES.handle)
       onHandle(event.data.handle, event.data.record);
     if (event.data?.type === WIDGET_MESSAGE_TYPES.error) onError?.(event.data.message);
+    if (event.data?.type === WIDGET_MESSAGE_TYPES.resize)
+      resizeWidgetFrame(iframe, event.data.height);
   };
 
   const mountAfterCheck = (check: GatewayCheck) => {

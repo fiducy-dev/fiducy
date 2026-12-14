@@ -46,10 +46,10 @@ export function renderWidgetPage(input: WidgetPageInput): string {
   </div>
   <div class="flex gap-2">
     <div class="flex min-w-0 flex-1 items-center border border-input bg-white shadow-xs/5 transition-shadow focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/10">
-      <input id="api-key" name="api-key" type="password" spellcheck="false" autocapitalize="off" placeholder="sk-..." required class="h-9 min-w-0 flex-1 border-0 bg-transparent px-3 font-mono text-[13px] [font-variant-ligatures:none] outline-none placeholder:text-muted-foreground">
-      <button id="toggle-button" type="button" aria-controls="api-key" aria-pressed="false" class="mr-1 h-7 cursor-pointer px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-ink focus-visible:ring-2 focus-visible:ring-ink">Show</button>
+      <input id="api-key" name="api-key" type="password" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="sk-..." required class="h-9 min-w-0 flex-1 border-0 bg-transparent px-3 font-mono text-[13px] outline-none pointer-coarse:h-11 [font-variant-ligatures:none] placeholder:text-muted-foreground">
+      <button id="toggle-button" type="button" aria-controls="api-key" aria-pressed="false" class="mr-1 h-7 cursor-pointer px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-ink focus-visible:ring-2 focus-visible:ring-ink pointer-coarse:mr-0 pointer-coarse:h-11">Show</button>
     </div>
-    <button id="save-button" type="submit" class="inline-flex h-9 shrink-0 cursor-pointer items-center border border-primary bg-primary px-3 font-medium text-white shadow-xs hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-1 disabled:cursor-wait disabled:opacity-64">Save key</button>
+    <button id="save-button" type="submit" class="inline-flex h-9 shrink-0 cursor-pointer items-center border border-primary bg-primary px-3 font-medium text-white shadow-xs hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-1 disabled:cursor-wait disabled:opacity-64 pointer-coarse:h-11">Save key</button>
   </div>
   <p id="protection" class="${protection === 'enclave' ? 'm-0 text-xs font-light text-muted-foreground' : 'm-0 text-xs text-ink'}">${escapeHTML(describeProtection(protection, appName))}</p>
   <p id="status" class="m-0 min-h-[1.55em] text-[13px] data-[state=error]:text-destructive" role="status"></p>

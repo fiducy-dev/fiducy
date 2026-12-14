@@ -12,6 +12,16 @@ let harness: Awaited<ReturnType<typeof startGatewayHarness>>;
 let hostPage: Awaited<ReturnType<typeof startHostPage>>;
 let browser: Browser;
 
+const MINIMUM_TOUCH_TARGET_PIXELS = 44;
+const WAIT_UNTIL_FRAME_FITS_CONTENT = `new Promise((resolve) => {
+  const check = () => {
+    const contentHeight = Math.ceil(document.documentElement.getBoundingClientRect().height);
+    if (contentHeight === window.innerHeight) return resolve(contentHeight);
+    requestAnimationFrame(check);
+  };
+  check();
+})`;
+
 const widgetApp: AppRegistration = {
   appID: 'app_widgetdemo',
   name: 'Chatforge',
@@ -86,6 +96,56 @@ describe('the embedded key widget', () => {
     await page.locator('#result', { hasText: /^error/ }).waitFor();
     expect(await widget.getByRole('status').first().textContent()).toContain('apiKey is required');
     await page.close();
+  });
+
+  it('keeps the key away from autofill and password managers', async () => {
+    const page = await browser.newPage();
+    await page.goto(hostPage.hostURL);
+    const input = page.frameLocator('iframe').getByLabel('Your API key');
+    await input.waitFor();
+    expect(await input.getAttribute('autocomplete')).toBe('off');
+    expect(await input.getAttribute('data-1p-ignore')).toBe('');
+    expect(await input.getAttribute('data-lpignore')).toBe('true');
+    expect(await input.getAttribute('data-bwignore')).toBe('');
+    expect(await input.getAttribute('data-form-type')).toBe('other');
+    await page.close();
+  });
+
+  it('tells the host page how tall it is so nothing is cut off', async () => {
+    const page = await browser.newPage();
+    await page.goto(hostPage.hostURL);
+    await page.frameLocator('iframe').getByLabel('Your API key').waitFor();
+    const widgetFrame = page.frame({ url: /\/widget/ });
+    if (!widgetFrame) throw new Error('the widget frame never loaded');
+    await widgetFrame.evaluate('document.fonts.ready.then(() => true)');
+    const contentHeight = await widgetFrame.evaluate<number>(WAIT_UNTIL_FRAME_FITS_CONTENT);
+    const frameHeight = (await page.locator('iframe').boundingBox())?.height;
+    expect(frameHeight).toBe(contentHeight);
+    await page.close();
+  });
+});
+
+describe('the key widget on a phone', () => {
+  it('gives every control a 44px touch target', async () => {
+    const context = await browser.newContext({
+      hasTouch: true,
+      viewport: { width: 390, height: 844 }
+    });
+    const page = await context.newPage();
+    await page.goto(hostPage.hostURL);
+    const widget = page.frameLocator('iframe');
+    await widget.getByLabel('Your API key').waitFor();
+    const controls = [
+      widget.getByLabel('Your API key'),
+      widget.getByRole('button', { name: 'Show' }),
+      widget.getByRole('button', { name: 'Save key' })
+    ];
+    for (const control of controls) {
+      expect((await control.boundingBox())?.height).toBeGreaterThanOrEqual(
+        MINIMUM_TOUCH_TARGET_PIXELS
+      );
+    }
+    await context.close();
   });
 });
 
