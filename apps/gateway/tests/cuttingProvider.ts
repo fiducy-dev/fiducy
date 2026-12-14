@@ -1,5 +1,5 @@
 const encoder = new TextEncoder();
-const CUT_DELAY_MILLISECONDS = 20;
+const CUT_DELAY_MILLISECONDS = 50;
 
 export const CUT_STREAM_CHUNKS = [
   'data: {"id":"chatcmpl-cut","choices":[{"index":0,"delta":{"role":"assistant","content":"Here is"}}]}\n\n',
@@ -26,8 +26,16 @@ function sendThenCut(chunks: string[]): ReadableStream<Uint8Array> {
   });
 }
 
+function parseBody(body: string): unknown {
+  try {
+    return JSON.parse(body);
+  } catch {
+    return null;
+  }
+}
+
 function isStreamRequested(body: string): boolean {
-  const parsed: unknown = JSON.parse(body);
+  const parsed = parseBody(body);
   if (typeof parsed !== 'object' || parsed === null) return false;
   return 'stream' in parsed && parsed.stream === true;
 }

@@ -30,44 +30,42 @@ const SETTLEMENT_WAIT_MILLISECONDS = 25;
 
 function createSpendRecorder() {
   const memoryCounter = createMemorySpendCounter();
-  const amounts: number[] = [];
-  const recordAmounts = (charges: SpendCharge[]) => {
-    for (const charge of charges) amounts.push(charge.amount);
-  };
+  const reservedAmounts: number[] = [];
+  const adjustedAmounts: number[] = [];
+  const amountsOf = (charges: SpendCharge[]) => charges.map((charge) => charge.amount);
   const counter: SpendCounter = {
     reserveSpend: async (charges) => {
       const reserved = await memoryCounter.reserveSpend(charges);
-      if (reserved.ok) recordAmounts(charges);
+      if (reserved.ok) reservedAmounts.push(...amountsOf(charges));
       return reserved;
     },
     adjustSpend: async (charges) => {
-      recordAmounts(charges);
+      adjustedAmounts.push(...amountsOf(charges));
       await memoryCounter.adjustSpend(charges);
     }
   };
-  const addUp = (values: number[]) => values.reduce((total, amount) => total + amount, 0);
+  const addUp = (amounts: number[]) => amounts.reduce((total, amount) => total + amount, 0);
   return {
     counter,
-    readReservedAmount: () => addUp(amounts.filter((amount) => amount > 0)),
-    readOutstandingAmount: () => addUp(amounts)
+    readReservedAmount: () => addUp(reservedAmounts),
+    readAdjustedAmount: () => addUp(adjustedAmounts),
+    countAdjustments: () => adjustedAmounts.length
   };
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
 function readStoredHandle(payload: unknown): string {
-  if (typeof payload !== 'object' || payload === null || !('data' in payload))
-    throw new Error('The gateway answered without a data field');
-  const { data } = payload;
-  if (typeof data !== 'object' || data === null || !('handle' in data))
-    throw new Error('The gateway answered without a handle');
-  if (typeof data.handle !== 'string')
-    throw new Error('The gateway answered a handle that is not text');
-  return data.handle;
+  const handle = isRecord(payload) && isRecord(payload.data) ? payload.data.handle : null;
+  if (typeof handle !== 'string') throw new Error('The gateway answered without a key handle');
+  return handle;
 }
 
 async function readMessage(response: Response): Promise<string> {
   const payload: unknown = await response.json();
-  if (typeof payload !== 'object' || payload === null || !('message' in payload)) return '';
-  return typeof payload.message === 'string' ? payload.message : '';
+  return isRecord(payload) && typeof payload.message === 'string' ? payload.message : '';
 }
 
 async function startScenario() {
@@ -140,8 +138,9 @@ describe('a provider the gateway cannot reach', () => {
     expect(response.status).toBe(502);
     expect(await readMessage(response)).toBe('The provider could not be reached');
     await Bun.sleep(SETTLEMENT_WAIT_MILLISECONDS);
-    expect(scenario.spending.readReservedAmount()).toBeGreaterThan(0);
-    expect(scenario.spending.readOutstandingAmount()).toBe(0);
+    const reserved = scenario.spending.readReservedAmount();
+    expect(reserved).toBeGreaterThan(0);
+    expect(scenario.spending.readAdjustedAmount()).toBe(-reserved);
   });
 });
 
@@ -153,6 +152,7 @@ describe('a provider path the gateway refuses', () => {
     await Bun.sleep(SETTLEMENT_WAIT_MILLISECONDS);
     expect(scenario.provider.receivedPaths).toEqual([]);
     expect(scenario.spending.readReservedAmount()).toBe(0);
+    expect(scenario.spending.countAdjustments()).toBe(0);
   });
 });
 
@@ -162,9 +162,8 @@ describe('a provider that stops answering mid-flight', () => {
     expect(response.status).toBe(500);
     expect(await readMessage(response)).toBe('Something went wrong');
     await Bun.sleep(SETTLEMENT_WAIT_MILLISECONDS);
-    const reserved = scenario.spending.readReservedAmount();
-    expect(reserved).toBeGreaterThan(0);
-    expect(scenario.spending.readOutstandingAmount()).toBe(reserved);
+    expect(scenario.spending.readReservedAmount()).toBeGreaterThan(0);
+    expect(scenario.spending.countAdjustments()).toBe(0);
     expect(scenario.usageLedger.listEvents()).toEqual([]);
     const next = await callProvider(CHAT_PATH, CHAT_REQUEST);
     expect(next.status).toBe(500);
@@ -177,11 +176,10 @@ describe('a provider that stops answering mid-flight', () => {
     expect(received.didCut).toBe(true);
     expect(received.text).toBe(CUT_STREAM_CHUNKS.join(''));
     await Bun.sleep(SETTLEMENT_WAIT_MILLISECONDS);
-    const events = scenario.usageLedger.listEvents();
-    expect(events.map((event) => event.usage)).toEqual([CUT_STREAM_USAGE]);
-    const reserved = scenario.spending.readReservedAmount();
-    expect(reserved).toBeGreaterThan(0);
-    expect(scenario.spending.readOutstandingAmount()).toBe(reserved);
+    const recordedUsage = scenario.usageLedger.listEvents().map((event) => event.usage);
+    expect(recordedUsage).toEqual([CUT_STREAM_USAGE]);
+    expect(scenario.spending.readReservedAmount()).toBeGreaterThan(0);
+    expect(scenario.spending.countAdjustments()).toBe(0);
     const next = await callProvider(CHAT_PATH, { ...CHAT_REQUEST, stream: true });
     expect(next.status).toBe(200);
     expect((await readUntilCut(next)).didCut).toBe(true);
