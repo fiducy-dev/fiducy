@@ -56,6 +56,12 @@ form.addEventListener('submit', async (event) => {
     button.disabled = false;
   }
 });
+const reportHeight = () =>
+  notifyParent({
+    type: settings.messageTypes.resize,
+    height: Math.ceil(document.documentElement.getBoundingClientRect().height)
+  });
+new ResizeObserver(reportHeight).observe(document.documentElement);
 notifyParent({ type: settings.messageTypes.ready });
 `;
 }

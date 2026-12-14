@@ -26,4 +26,5 @@ export interface MountedKeyWidget {
 export type WidgetMessage =
   | { type: 'fiducy:ready' }
   | { type: 'fiducy:handle'; handle: string; record?: WidgetSealedRecord }
-  | { type: 'fiducy:error'; message: string };
+  | { type: 'fiducy:error'; message: string }
+  | { type: 'fiducy:resize'; height: number };
