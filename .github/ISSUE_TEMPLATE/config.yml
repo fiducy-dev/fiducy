@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a vulnerability
+    url: https://github.com/fiducy-dev/fiducy/security/advisories/new
+    about: Security reports go here, privately, never in a public issue.
+  - name: Docs
+    url: https://fiducy.dev/docs
+    about: Quickstart, framework guides, self-hosting and the threat model.

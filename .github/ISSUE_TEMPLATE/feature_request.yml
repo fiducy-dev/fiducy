@@ -1,0 +1,22 @@
+name: Feature request
+description: Ask for a framework, a provider or a capability Fiducy does not have yet.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you are trying to build
+      description: The app, and what stops you today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you want Fiducy to do
+      description: The API, command or setting you have in mind, if you have one.
+    validations:
+      required: true
+  - type: textarea
+    id: workaround
+    attributes:
+      label: What you do instead today
