@@ -6,7 +6,7 @@
   "scripts": {
     "test": "bun test",
     "lint": "biome check .",
-    "typecheck": "for project in packages/core packages/providers packages/testing packages/widget packages/sdk packages/farm packages/assistant-ui packages/cli apps/gateway apps/control-plane apps/demo apps/site; do bunx tsc --noEmit -p $project || exit 1; done",
+    "typecheck": "for project in packages/core packages/providers packages/testing packages/widget packages/sdk packages/farm packages/assistant-ui packages/cli apps/gateway apps/control-plane apps/demo apps/site infra; do bunx tsc --noEmit -p $project || exit 1; done",
     "build": "bun run --filter './packages/*' build",
     "check:packages": "for package in packages/core packages/providers packages/widget packages/sdk packages/farm packages/assistant-ui; do publint $package --strict && attw --pack $package --profile esm-only || exit 1; done && publint packages/cli --strict",
     "prototype": "bun apps/gateway/scripts/prototype.ts",
@@ -22,7 +22,8 @@
     "@types/bun": "1.4.2",
     "@types/node": "26.6.6",
     "publint": "0.3.25",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "yaml": "2.9.1"
   },
   "overrides": {
     "better-auth": "1.7.16"
