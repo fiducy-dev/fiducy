@@ -45,7 +45,7 @@ export async function startGatewayHarness(
     recordUsage: (event: UsageEvent) => trackWrite(memoryUsageLedger.recordUsage(event))
   };
   const trackedSpendCounter: SpendCounter | undefined = spendCounter && {
-    reserveSpend: spendCounter.reserveSpend,
+    ...spendCounter,
     adjustSpend: (charges) => trackWrite(spendCounter.adjustSpend(charges))
   };
   const gateway = createGateway({

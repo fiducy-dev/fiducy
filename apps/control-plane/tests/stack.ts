@@ -13,7 +13,6 @@ import { createRemoteUsageLedger } from '../../gateway/src/remoteUsageLedger';
 import { createGateway } from '../../gateway/src/router';
 
 const GATEWAY_TOKEN = 'gateway_token_e2e_7Hn3Qs9Vb2';
-const CONTROL_PLANE_PORT = reserveLocalPort();
 const STARTUP_TIMEOUT_MILLISECONDS = 60000;
 
 async function waitForControlPlane(controlPlaneURL: string) {
@@ -43,10 +42,11 @@ function startGateway(controlPlaneURL: string, providerURL: string) {
 }
 
 export async function startStack() {
-  const controlPlaneURL = `http://localhost:${CONTROL_PLANE_PORT}`;
+  const controlPlanePort = reserveLocalPort();
+  const controlPlaneURL = `http://localhost:${controlPlanePort}`;
   const mockProvider = startMockProvider();
   const gateway = startGateway(controlPlaneURL, mockProvider.baseURL);
-  const controlPlane = Bun.spawn(['bunx', 'farm', 'dev', '--port', String(CONTROL_PLANE_PORT)], {
+  const controlPlane = Bun.spawn(['bunx', 'farm', 'dev', '--port', String(controlPlanePort)], {
     cwd: join(import.meta.dir, '..'),
     env: {
       ...process.env,

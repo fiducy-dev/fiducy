@@ -13,7 +13,6 @@ import {
 } from '../../gateway/src/memoryStores';
 import { createGateway } from '../../gateway/src/router';
 
-const DEMO_PORT = reserveLocalPort();
 const STARTUP_TIMEOUT_MILLISECONDS = 60000;
 
 export const DEMO_APP_ID = 'app_demo_chat';
@@ -58,16 +57,17 @@ async function startGateway(demoURL: string, providerURL: string) {
 }
 
 export async function startDemoStack() {
-  const demoURL = `http://localhost:${DEMO_PORT}`;
   buildPackage('core');
   buildPackage('widget');
   buildPackage('sdk');
   buildPackage('farm');
   buildPackage('assistant-ui');
+  const demoPort = reserveLocalPort();
+  const demoURL = `http://localhost:${demoPort}`;
   const dataDirectory = mkdtempSync(join(tmpdir(), 'fiducy-demo-'));
   const mockProvider = startMockProvider();
   const gateway = await startGateway(demoURL, mockProvider.baseURL);
-  const demo = Bun.spawn(['bunx', 'farm', 'dev', '--port', String(DEMO_PORT)], {
+  const demo = Bun.spawn(['bunx', 'farm', 'dev', '--port', String(demoPort)], {
     cwd: join(import.meta.dir, '..'),
     env: {
       ...process.env,

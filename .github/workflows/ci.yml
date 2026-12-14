@@ -79,15 +79,14 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Parse every shell script the deploys run
+      - name: Parse and check every shell script in the repository
         run: |
-          for script in infra/aws/*.sh infra/aws/parent/*.sh apps/*/scripts/*.sh; do
-            bash -n "$script"
-          done
-      - name: Check every shell script the deploys run with shellcheck
-        run: >-
-          docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.11.0
-          --severity=warning infra/aws/*.sh infra/aws/parent/*.sh apps/*/scripts/*.sh
+          mapfile -t scripts < <(find . -name node_modules -prune -o -name '*.sh' -type f -print | sort)
+          printf 'Checking %s scripts\n' "${#scripts[@]}"
+          [ "${#scripts[@]}" -gt 0 ]
+          for script in "${scripts[@]}"; do bash -n "$script"; done
+          docker run --rm -v "$PWD:/mnt:ro" koalaman/shellcheck:v0.11.0 \
+            --severity=warning "${scripts[@]}"
 
   caddy:
     runs-on: ubuntu-24.04
