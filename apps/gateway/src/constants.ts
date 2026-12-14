@@ -75,3 +75,7 @@ export const NSM_DEVICE_PATH = '/dev/nsm';
 export const NSM_IOCTL_REQUEST = 0xc0200a00;
 export const NSM_RESPONSE_MAXIMUM_BYTES = 0x3000;
 export const PCR_LENGTH_BYTES = 48;
+export const MAXIMUM_REQUEST_BODY_BYTES = 10 * 1024 * 1024;
+export const REQUEST_TOO_LARGE_MESSAGE = 'This request body is larger than the gateway accepts';
+export const PROVIDER_FIRST_BYTE_DEADLINE_MILLISECONDS = 240000;
+export const PROVIDER_DEADLINE_MESSAGE = 'The provider did not start answering in time';

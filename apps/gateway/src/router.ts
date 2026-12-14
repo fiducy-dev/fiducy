@@ -1,5 +1,6 @@
 import { KEY_IMPORT_PATH, KEY_ROUTE_PATTERN, PROVIDER_ROUTE_PATTERN } from './constants';
-import { APP_REFRESH_PATH } from './constants';
+import { APP_REFRESH_PATH, MAXIMUM_REQUEST_BODY_BYTES } from './constants';
+import { PROVIDER_FIRST_BYTE_DEADLINE_MILLISECONDS, REQUEST_TOO_LARGE_MESSAGE } from './constants';
 import { refreshApps } from './controllers/apps';
 import { serveAttestation } from './controllers/attestation';
 import { importKeys, revokeKey, storeKey } from './controllers/keys';
@@ -39,13 +40,22 @@ async function routeRequest(request: Request, dependencies: ResolvedGatewayDepen
   return respondWith(404, null, 'Route not found');
 }
 
+function declaresOversizedBody(request: Request): boolean {
+  const declaredBodyBytes = Number(request.headers.get('content-length') ?? '0');
+  return declaredBodyBytes > MAXIMUM_REQUEST_BODY_BYTES;
+}
+
 export function createGateway(dependencies: GatewayDependencies): RequestHandler {
   const resolvedDependencies: ResolvedGatewayDependencies = {
     ...dependencies,
     spendCounter: dependencies.spendCounter ?? createMemorySpendCounter(),
-    concurrencyTracker: dependencies.concurrencyTracker ?? createConcurrencyTracker()
+    concurrencyTracker: dependencies.concurrencyTracker ?? createConcurrencyTracker(),
+    providerFirstByteDeadlineMilliseconds:
+      dependencies.providerFirstByteDeadlineMilliseconds ??
+      PROVIDER_FIRST_BYTE_DEADLINE_MILLISECONDS
   };
   return async (request) => {
+    if (declaresOversizedBody(request)) return respondWith(413, null, REQUEST_TOO_LARGE_MESSAGE);
     try {
       return await routeRequest(request, resolvedDependencies);
     } catch (error) {
