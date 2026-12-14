@@ -1,0 +1,29 @@
+name: Terraform
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      TERRAFORM_VERSION: 1.14.3
+      TERRAFORM_SHA256: 178b2a602251bb68b94732aceca2cc1023d87597cb83dba92cab31b6689edb4d
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install the Terraform CLI
+        run: |
+          curl -fsSL -o terraform.zip \
+            "https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}/terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          echo "${TERRAFORM_SHA256}  terraform.zip" | sha256sum --check --strict
+          unzip -q terraform.zip -d "${RUNNER_TEMP}/terraform"
+          echo "${RUNNER_TEMP}/terraform" >> "${GITHUB_PATH}"
+      - name: Check the formatting
+        run: terraform fmt -check -recursive -diff infra/terraform
+      - name: Validate the key module without touching an account
+        run: terraform init -backend=false -input=false && terraform validate
+        working-directory: infra/terraform/key

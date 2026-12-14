@@ -13,6 +13,7 @@
         "@types/node": "26.6.6",
         "publint": "0.3.25",
         "typescript": "7.0.2",
+        "yaml": "2.9.1",
       },
     },
     "apps/control-plane": {

@@ -1,0 +1,34 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Principal": { "Service": "events.amazonaws.com" },
+      "Action": "sns:Publish",
+      "Resource": "${alert_topic_arn}",
+      "Condition": {
+        "ArnLike": {
+          "aws:SourceArn": "arn:aws:events:${region}:${account_id}:rule/${gateway_stack_name}-*"
+        }
+      }
+    },
+    {
+      "Sid": "OnlyTheCustodianChangesWhoIsAlerted",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": [
+        "sns:Subscribe",
+        "sns:SetTopicAttributes",
+        "sns:AddPermission",
+        "sns:RemovePermission",
+        "sns:DeleteTopic"
+      ],
+      "Resource": "${alert_topic_arn}",
+      "Condition": {
+        "StringNotLike": {
+          "aws:userid": ["${custodian_role_unique_id}:*", "${account_id}"]
+        }
+      }
+    }
+  ]
+}

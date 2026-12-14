@@ -1,0 +1,60 @@
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Sid": "AccountAdministration",
+      "Effect": "Allow",
+      "Principal": { "AWS": "arn:aws:iam::${account_id}:root" },
+      "Action": "kms:*",
+      "Resource": "*"
+    },
+    {
+      "Sid": "OnlyTheCustodianChangesTheKey",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": [
+        "kms:PutKeyPolicy",
+        "kms:ScheduleKeyDeletion",
+        "kms:DisableKey",
+        "kms:CreateGrant"
+      ],
+      "Resource": "*",
+      "Condition": {
+        "StringNotLike": {
+          "aws:userid": ["${custodian_role_unique_id}:*", "${account_id}"]
+        }
+      }
+    },
+    {
+      "Sid": "DecryptOnlyInsideTheEnclave",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "kms:Decrypt",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEqualsIgnoreCase": {
+          "kms:RecipientAttestation:ImageSha384": "${enclave_image_sha384}"
+        }
+      }
+    },
+    {
+      "Sid": "DecryptOnlyWithThePinnedConfig",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "kms:Decrypt",
+      "Resource": "*",
+      "Condition": {
+        "StringNotEqualsIgnoreCase": {
+          "kms:RecipientAttestation:PCR16": "${enclave_config_sha384}"
+        }
+      }
+    },
+    {
+      "Sid": "NoReEncrypt",
+      "Effect": "Deny",
+      "Principal": "*",
+      "Action": "kms:ReEncrypt*",
+      "Resource": "*"
+    }
+  ]
+}

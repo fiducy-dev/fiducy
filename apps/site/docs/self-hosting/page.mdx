@@ -28,6 +28,46 @@ The key lives apart from the host so that trusting a new enclave updates the key
 
 The host runs only the gateway enclave. TLS ends inside the enclave: Caddy runs next to the gateway and keeps its certificate sealed with the KMS key, so the parent host never sees plaintext traffic or a private key. The gateway reads and writes sealed records in `KeysTable` directly and talks to the dashboard over HTTPS with a token kept in Parameter Store (`/fiducy/gateway-token`).
 
+### The key stack in Terraform
+
+`infra/terraform/key` creates the same key stack as `infra/aws/key.yaml`: the KMS key with the same
+policy statement for statement, the custodian role, the sealed records table, and the alert topic
+and audit trail.
+
+```hcl
+module "fiducy_key" {
+  source = "github.com/fiducy-dev/fiducy//infra/terraform/key"
+
+  gateway_stack_name      = "fiducy-prototype"
+  key_custodian_user_arns = ["arn:aws:iam::111122223333:user/first-custodian"]
+  alert_email             = "alerts@example.com"
+}
+```
+
+`enclave_image_sha384` and `enclave_config_sha384` are the hashes the key policy allows
+`kms:Decrypt` for. Both default to `none`, which refuses every enclave. To trust a build, set them
+to the `PCR0` and `PCR16` the deploy printed, then apply the key on its own as the custodian role,
+with MFA, from the commit you reviewed:
+
+```bash
+terraform apply -refresh=false -target=module.fiducy_key.aws_kms_key.wrapping
+```
+
+The custodian role can read nothing else in the module, which is why the apply is targeted and skips
+the refresh. This writes the key policy and nothing more. `pin.sh` also republishes the enclave
+config and restarts the enclave on the host, and this does not, so restart the enclave there
+yourself afterwards. Until you do, the host keeps running an image the key now refuses and the
+gateway cannot open any stored key.
+
+The gateway stack has no module. Create it from `infra/aws/stack.yaml` yourself, with `AmiId`,
+`KeyArn`, `KeysTableName` and `AlertTopicArn` from the module's outputs. Do not run
+`infra/aws/deploy.sh` before that stack exists: it creates its own CloudFormation key stack, whose
+custodian role has the same name as the module's and fails.
+
+A test keeps the two in step. Change the key policy, the custodian's rights, the table's key or TTL,
+the log bucket's rules or the alert address on one side and `bun test` fails.
+`infra/terraform/key/README.md` lists where the two differ on purpose.
+
 ## Host the dashboard
 
 The dashboard (`apps/control-plane`) is a Node app that needs Postgres. Host it wherever you run Node apps. It needs these environment variables:
