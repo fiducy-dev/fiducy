@@ -19,15 +19,18 @@ bun run prototype --mock
 
 ## Before you open a pull request
 
-Run the same checks CI runs:
+Run the same checks CI runs on every pull request, in [`.github/workflows/ci.yml`](.github/workflows/ci.yml):
 
 ```sh
-bun run lint        # Biome, formatting and imports
+bun run lint            # Biome, formatting and imports
 bun run typecheck
-bun test            # unit tests plus browser end-to-end tests
+bun run build           # builds the published packages
+bun run check:packages  # publint and are-the-types-wrong on each package
+bun test                # unit tests plus browser end-to-end tests
+bun run test:examples   # the example apps, driven end to end
 ```
 
-The browser tests use Playwright's Chromium (`bunx playwright@1.56.1 install chromium` once).
+The browser tests and the example tests use Playwright's Chromium (`bunx playwright@1.56.1 install chromium` once). `bun test` also runs the Postgres and MySQL storage tests when `FIDUCY_TEST_POSTGRES_URL` or `FIDUCY_TEST_MYSQL_URL` is set, and skips them when it is not. CI sets both.
 
 Then:
 
