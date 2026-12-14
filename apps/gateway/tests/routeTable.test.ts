@@ -15,8 +15,7 @@ import type { GatewayRoute } from './types';
 const ROUTE_NOT_FOUND_BODY = await respondWith(404, null, 'Route not found').text();
 const PROBED_METHODS = ['GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'];
 const PATTERN_ROUTE_NAMES = ['KEY_ROUTE_PATTERN', 'PROVIDER_ROUTE_PATTERN'];
-const PATHNAME_READS_OUTSIDE_ROUTES = 1;
-const REQUEST_URL_READS_IN_ROUTER = 1;
+const ROUTER_URL_DESTRUCTURE_READS = 1;
 
 const GATEWAY_ROUTE_TABLE: GatewayRoute[] = [
   { method: 'GET', path: '/health', pathExpression: "'/health'" },
@@ -62,7 +61,7 @@ const probeApp: AppRegistration = {
 let harness: Awaited<ReturnType<typeof startGatewayHarness>>;
 let answeredRouteLabels: string[] = [];
 let expectedRouteLabels: string[] = [];
-let answeredResponses: string[] = [];
+let keyLeakingRouteLabels: string[] = [];
 
 function describeRoute(method: string, path: string): string {
   return `${method} ${path}`;
@@ -122,18 +121,17 @@ beforeAll(async () => {
     ...providerPaths.flatMap((path) => PROBED_METHODS.map((method) => describeRoute(method, path)))
   ].sort();
   const answered: string[] = [];
-  const responses: string[] = [];
+  const leaking: string[] = [];
   for (const path of probedPaths) {
     for (const method of PROBED_METHODS) {
       const answer = await askGateway(method, path, liveKey.handle);
-      responses.push(`${describeRoute(method, path)}\n${answer.headerText}\n${answer.body}`);
-      if (hasRoute(method, answer.status, answer.body)) {
-        answered.push(describeRoute(method, path));
-      }
+      const label = describeRoute(method, path);
+      if (`${answer.headerText}\n${answer.body}`.includes(SAMPLE_API_KEY)) leaking.push(label);
+      if (hasRoute(method, answer.status, answer.body)) answered.push(label);
     }
   }
   answeredRouteLabels = answered.sort();
-  answeredResponses = responses;
+  keyLeakingRouteLabels = leaking;
 }, 60000);
 
 afterAll(() => harness.stop());
@@ -144,7 +142,7 @@ describe('the routes the gateway answers on', () => {
   });
 
   it('hands back no plaintext key on any method of any path it was asked for', () => {
-    expect(answeredResponses.filter((answer) => answer.includes(SAMPLE_API_KEY))).toEqual([]);
+    expect(keyLeakingRouteLabels).toEqual([]);
   });
 });
 
@@ -168,8 +166,8 @@ describe('the routes the gateway builds', () => {
     const pathnameMentionCount = [...routerSource.matchAll(/pathname/g)].length;
     const requestURLMentionCount = [...routerSource.matchAll(/request\.url/g)].length;
     expect(pathnameMentionCount).toBe(
-      PATHNAME_READS_OUTSIDE_ROUTES + GATEWAY_ROUTE_TABLE.length + PATTERN_ROUTE_NAMES.length
+      ROUTER_URL_DESTRUCTURE_READS + GATEWAY_ROUTE_TABLE.length + PATTERN_ROUTE_NAMES.length
     );
-    expect(requestURLMentionCount).toBe(REQUEST_URL_READS_IN_ROUTER);
+    expect(requestURLMentionCount).toBe(ROUTER_URL_DESTRUCTURE_READS);
   });
 });
