@@ -1,14 +1,13 @@
+import { OPENAI_STREAM_CHUNKS, answerMockProviderRequest } from '@fiducy/testing';
+
+import { isRecord } from './responseReaders';
+
 const encoder = new TextEncoder();
 const CUT_DELAY_MILLISECONDS = 50;
 
-export const CUT_STREAM_CHUNKS = [
-  'data: {"id":"chatcmpl-cut","choices":[{"index":0,"delta":{"role":"assistant","content":"Here is"}}]}\n\n',
-  'data: {"id":"chatcmpl-cut","choices":[],"usage":{"prompt_tokens":11,"completion_tokens":5}}\n\n'
-];
+export const CUT_STREAM_CHUNKS = OPENAI_STREAM_CHUNKS.slice(0, -1);
 
-export const CUT_STREAM_USAGE = { inputTokens: 11, outputTokens: 5 };
-
-const CUT_REPLY_START = '{"id":"chatcmpl-cut","object":"chat.completion","choices":[{"index":0,"me';
+export const CUT_STREAM_USAGE = { inputTokens: 41, outputTokens: 17 };
 
 function sendThenCut(chunks: string[]): ReadableStream<Uint8Array> {
   let sentCount = 0;
@@ -26,26 +25,23 @@ function sendThenCut(chunks: string[]): ReadableStream<Uint8Array> {
   });
 }
 
-function parseBody(body: string): unknown {
+function isStreamRequested(body: string): boolean {
   try {
-    return JSON.parse(body);
+    const parsed: unknown = JSON.parse(body);
+    return isRecord(parsed) && parsed.stream === true;
   } catch {
-    return null;
+    return false;
   }
 }
 
-function isStreamRequested(body: string): boolean {
-  const parsed = parseBody(body);
-  if (typeof parsed !== 'object' || parsed === null) return false;
-  return 'stream' in parsed && parsed.stream === true;
-}
-
-function answerWithCut(body: string): Response {
+async function answerWithCut(path: string, body: string): Promise<Response> {
   if (isStreamRequested(body))
     return new Response(sendThenCut(CUT_STREAM_CHUNKS), {
       headers: { 'content-type': 'text/event-stream' }
     });
-  return new Response(sendThenCut([CUT_REPLY_START]), {
+  const recordedReply = await answerMockProviderRequest(path, body).text();
+  const replyStart = recordedReply.slice(0, Math.floor(recordedReply.length / 2));
+  return new Response(sendThenCut([replyStart]), {
     headers: { 'content-type': 'application/json' }
   });
 }
@@ -55,8 +51,9 @@ export function startCuttingProvider() {
   const server = Bun.serve({
     port: 0,
     fetch: async (request) => {
-      receivedPaths.push(new URL(request.url).pathname);
-      return answerWithCut(await request.text());
+      const path = new URL(request.url).pathname;
+      receivedPaths.push(path);
+      return answerWithCut(path, await request.text());
     }
   });
   return {

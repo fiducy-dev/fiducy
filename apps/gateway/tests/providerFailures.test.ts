@@ -8,6 +8,7 @@ import { createMemoryUsageLedger } from '../src/memoryStores';
 import { createGateway } from '../src/router';
 import { createMemorySpendCounter } from '../src/spendCounters';
 import { CUT_STREAM_CHUNKS, CUT_STREAM_USAGE, startCuttingProvider } from './cuttingProvider';
+import { isRecord, readStoredHandle } from './responseReaders';
 
 import type { AppRegistration, SpendCharge, SpendCounter } from '../src/types';
 
@@ -33,6 +34,10 @@ function createSpendRecorder() {
   const reservedAmounts: number[] = [];
   const adjustedAmounts: number[] = [];
   const amountsOf = (charges: SpendCharge[]) => charges.map((charge) => charge.amount);
+  let announceAdjustment = () => {};
+  const firstAdjustment = new Promise<void>((resolve) => {
+    announceAdjustment = resolve;
+  });
   const counter: SpendCounter = {
     reserveSpend: async (charges) => {
       const reserved = await memoryCounter.reserveSpend(charges);
@@ -42,6 +47,7 @@ function createSpendRecorder() {
     adjustSpend: async (charges) => {
       adjustedAmounts.push(...amountsOf(charges));
       await memoryCounter.adjustSpend(charges);
+      announceAdjustment();
     }
   };
   const addUp = (amounts: number[]) => amounts.reduce((total, amount) => total + amount, 0);
@@ -49,18 +55,9 @@ function createSpendRecorder() {
     counter,
     readReservedAmount: () => addUp(reservedAmounts),
     readAdjustedAmount: () => addUp(adjustedAmounts),
-    countAdjustments: () => adjustedAmounts.length
+    countAdjustments: () => adjustedAmounts.length,
+    waitForFirstAdjustment: () => firstAdjustment
   };
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null;
-}
-
-function readStoredHandle(payload: unknown): string {
-  const handle = isRecord(payload) && isRecord(payload.data) ? payload.data.handle : null;
-  if (typeof handle !== 'string') throw new Error('The gateway answered without a key handle');
-  return handle;
 }
 
 async function readMessage(response: Response): Promise<string> {
@@ -137,7 +134,7 @@ describe('a provider the gateway cannot reach', () => {
     const response = await callProvider(CHAT_PATH, CHAT_REQUEST);
     expect(response.status).toBe(502);
     expect(await readMessage(response)).toBe('The provider could not be reached');
-    await Bun.sleep(SETTLEMENT_WAIT_MILLISECONDS);
+    await scenario.spending.waitForFirstAdjustment();
     const reserved = scenario.spending.readReservedAmount();
     expect(reserved).toBeGreaterThan(0);
     expect(scenario.spending.readAdjustedAmount()).toBe(-reserved);
