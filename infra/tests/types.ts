@@ -59,30 +59,3 @@ export interface AlertRuleExpectation {
   events: string[];
   scopes: AlertRuleScope[];
 }
-
-export interface KeyProperties {
-  PendingWindowInDays: number;
-  BypassPolicyLockoutSafetyCheck: boolean;
-  Tags: { Key: string; Value: string }[];
-}
-
-export interface AuditBucketProperties {
-  VersioningConfiguration: { Status: string };
-  PublicAccessBlockConfiguration: Record<string, boolean>;
-  LifecycleConfiguration: { Rules: { Id: string; Status: string; ExpirationInDays: number }[] };
-}
-
-export interface AlertTopicProperties {
-  DisplayName: string;
-  Subscription: { Protocol: string; Endpoint: string }[];
-}
-
-export interface KeysTableProperties {
-  BillingMode: string;
-  AttributeDefinitions: { AttributeName: string; AttributeType: string }[];
-  KeySchema: { AttributeName: string; KeyType: string }[];
-  DeletionProtectionEnabled: boolean;
-  PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: boolean };
-  SSESpecification: { SSEEnabled: boolean };
-  TimeToLiveSpecification: { AttributeName: string; Enabled: boolean };
-}

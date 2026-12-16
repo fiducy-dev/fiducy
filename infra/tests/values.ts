@@ -10,3 +10,17 @@ export const onlyEntry = <Entry>(entries: Entry[], label: string): Entry => {
   }
   return entry;
 };
+
+export const readChild = (node: unknown, key: string): unknown => {
+  if (Array.isArray(node)) {
+    return node[Number(key)];
+  }
+  return isRecord(node) ? node[key] : undefined;
+};
+
+export const readOnlyEntry = (value: unknown, label: string): unknown => {
+  if (!Array.isArray(value)) {
+    throw new Error(`Expected a list of ${label}, found ${typeof value}`);
+  }
+  return onlyEntry<unknown>(value, label);
+};

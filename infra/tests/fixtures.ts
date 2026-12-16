@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { evaluate, parseTemplate } from './cloudformation';
 import { renderPolicyTemplate } from './terraform';
-import { isRecord } from './values';
+import { isRecord, readChild } from './values';
 
 import type { CloudFormationTemplate, EvaluationContext, GatewayOptions } from './types';
 
@@ -132,13 +132,6 @@ export const readModulePolicy = (file: string): unknown =>
     readFileSync(join(moduleDirectory, 'policies', file), 'utf8'),
     terraformValues
   );
-
-const readChild = (node: unknown, key: string): unknown => {
-  if (Array.isArray(node)) {
-    return node[Number(key)];
-  }
-  return isRecord(node) ? node[key] : undefined;
-};
 
 const readProperty = (
   template: CloudFormationTemplate,
