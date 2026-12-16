@@ -22,9 +22,9 @@ const HAULAGE_APP: AppRegistration = {
   allowedOrigins: ['https://haulage.example']
 };
 
-const ONE_CALL_AT_A_TIME_APP: AppRegistration = {
+const ONE_RESERVATION_AT_A_TIME_APP: AppRegistration = {
   ...HAULAGE_APP,
-  spendLimits: { concurrentRequestLimitPerKey: 1 }
+  spendLimits: { dailyDollarLimitPerKey: 0.1, maximumOutputTokens: 100000 }
 };
 
 const SILENT_PROVIDER_PATH = '/v1/silent';
@@ -165,9 +165,9 @@ describe('capping how long the gateway waits for a provider', () => {
 });
 
 describe('giving the reservation back when the provider runs out of time', () => {
-  it('frees the one running-call slot so the next call is not refused', async () => {
+  it('returns the reserved dollars so a second call still fits the daily limit', async () => {
     const silentProvider = Bun.serve({ port: 0, fetch: () => new Promise<Response>(() => {}) });
-    const target = await startGateway(ONE_CALL_AT_A_TIME_APP, silentProvider.url.toString());
+    const target = await startGateway(ONE_RESERVATION_AT_A_TIME_APP, silentProvider.url.toString());
     const firstResponse = await callProvider(CHAT_PATH, undefined, target);
     const secondResponse = await callProvider(CHAT_PATH, undefined, target);
     target.stop();
