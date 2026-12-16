@@ -47,6 +47,19 @@ export interface NormalizedStatement {
   condition: string;
 }
 
+export interface PolicyAllowance {
+  actions: string[];
+  resources: string[];
+  condition?: unknown;
+}
+
+export interface InlinePolicyExpectation {
+  resource: string;
+  policyName: string;
+  path: string[];
+  allowances: PolicyAllowance[];
+}
+
 export interface AlertRuleScope {
   path: string[];
   value: unknown;

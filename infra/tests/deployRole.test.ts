@@ -1,8 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { readDeniedActions, readSingleDenial, readStatements } from './policy';
-
-import { onlyEntry } from './values';
+import { readDeniedActions, readSingleDenial, readTrustStatement } from './policy';
 
 import { gitHubRepository, oidcProviderArn, readGatewayProperty } from './fixtures';
 
@@ -36,7 +34,7 @@ describe('the deploy role in infra/aws/stack.yaml', () => {
   });
 
   it('is assumed only by a GitHub job running in the production environment', () => {
-    const statement = onlyEntry(readStatements(trustPolicy), 'trust statement');
+    const statement = readTrustStatement(trustPolicy);
 
     expect(statement.effect).toBe('Allow');
     expect(statement.actions).toEqual(['sts:AssumeRoleWithWebIdentity']);

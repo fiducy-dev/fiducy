@@ -2,16 +2,12 @@ import { describe, expect, it } from 'bun:test';
 
 import { evaluateCondition } from './cloudformation';
 
-import { accountID, alertTopicArn, buildGatewayContext } from './fixtures';
-import { deployerRoleName } from './fixtures';
+import { alertTopicArn, buildGatewayContext, deployerRoleName } from './fixtures';
 import { gatewayStackName, gatewayTemplate, hostRoleName } from './fixtures';
 import { keyArn, keysTableName, readGatewayProperty } from './fixtures';
-import { region } from './fixtures';
+import { stackArnPrefix } from './fixtures';
 
 import type { AlertRuleExpectation } from './types';
-
-const stackArnPrefix = (suffix: string) =>
-  `arn:aws:cloudformation:${region}:${accountID}:stack/${gatewayStackName}${suffix}/`;
 
 const alertRules: AlertRuleExpectation[] = [
   {
