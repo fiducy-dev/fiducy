@@ -1,73 +1,71 @@
 import { describe, expect, it } from 'bun:test';
 
 import { readAttribute, readNestedBlock, readResourceBlock } from './terraform';
-import { onlyEntry } from './values';
+import { readChild, readOnlyEntry } from './values';
 
 import { alertEmail, gatewayStackName, mainConfiguration } from './fixtures';
 import { publicAccessFlags } from './fixtures';
 import { keyTemplate, readKeyProperty } from './fixtures';
 
-import type { AlertTopicProperties, AuditBucketProperties } from './types';
-import type { KeyProperties, KeysTableProperties } from './types';
-
 const readKeysTableBlock = () => readResourceBlock(mainConfiguration, 'aws_dynamodb_table', 'keys');
 
-const readKeysTableProperties = () => readKeyProperty('KeysTable', [], true) as KeysTableProperties;
+const readKeysTable = (...path: string[]) => readKeyProperty('KeysTable', path, true);
 
 describe('the Terraform key module and the CloudFormation key stack resources', () => {
   it('build the sealed records table on the same key, billing and expiry', () => {
     const tableBlock = readKeysTableBlock();
     const attributeBlock = readNestedBlock(tableBlock, 'attribute');
     const expiryBlock = readNestedBlock(tableBlock, 'ttl');
-    const properties = readKeysTableProperties();
-    const definition = onlyEntry(properties.AttributeDefinitions, 'attribute definition');
-    const keyEntry = onlyEntry(properties.KeySchema, 'key schema entry');
+    const definition = readOnlyEntry(readKeysTable('AttributeDefinitions'), 'attribute definition');
+    const keyEntry = readOnlyEntry(readKeysTable('KeySchema'), 'key schema entry');
 
-    expect(readAttribute(attributeBlock, 'name')).toBe(definition.AttributeName);
-    expect(readAttribute(attributeBlock, 'type')).toBe(definition.AttributeType);
-    expect(readAttribute(tableBlock, 'hash_key')).toBe(keyEntry.AttributeName);
-    expect(keyEntry.KeyType).toBe('HASH');
-    expect(readAttribute(tableBlock, 'billing_mode')).toBe(properties.BillingMode);
-    expect(readAttribute(expiryBlock, 'attribute_name')).toBe(
-      properties.TimeToLiveSpecification.AttributeName
+    expect(readChild(definition, 'AttributeName')).toBe(readAttribute(attributeBlock, 'name'));
+    expect(readChild(definition, 'AttributeType')).toBe(readAttribute(attributeBlock, 'type'));
+    expect(readChild(keyEntry, 'AttributeName')).toBe(readAttribute(tableBlock, 'hash_key'));
+    expect(readChild(keyEntry, 'KeyType')).toBe('HASH');
+    expect(readKeysTable('BillingMode')).toBe(readAttribute(tableBlock, 'billing_mode'));
+    expect(readKeysTable('TimeToLiveSpecification', 'AttributeName')).toBe(
+      readAttribute(expiryBlock, 'attribute_name')
     );
     expect(readAttribute(expiryBlock, 'enabled')).toBe(
-      String(properties.TimeToLiveSpecification.Enabled)
+      String(readKeysTable('TimeToLiveSpecification', 'Enabled'))
     );
   });
 
   it('protect the sealed records table the same way', () => {
     const tableBlock = readKeysTableBlock();
-    const properties = readKeysTableProperties();
 
     expect(readAttribute(tableBlock, 'deletion_protection_enabled')).toBe(
-      String(properties.DeletionProtectionEnabled)
+      String(readKeysTable('DeletionProtectionEnabled'))
     );
     expect(readAttribute(readNestedBlock(tableBlock, 'point_in_time_recovery'), 'enabled')).toBe(
-      String(properties.PointInTimeRecoverySpecification.PointInTimeRecoveryEnabled)
+      String(readKeysTable('PointInTimeRecoverySpecification', 'PointInTimeRecoveryEnabled'))
     );
     expect(readAttribute(readNestedBlock(tableBlock, 'server_side_encryption'), 'enabled')).toBe(
-      String(properties.SSESpecification.SSEEnabled)
+      String(readKeysTable('SSESpecification', 'SSEEnabled'))
     );
   });
 
   it('create the wrapping key with the same waiting period, bypass and tag', () => {
     const keyBlock = readResourceBlock(mainConfiguration, 'aws_kms_key', 'wrapping');
-    const properties = readKeyProperty('WrappingKey', [], true) as KeyProperties;
-    const tag = onlyEntry(properties.Tags, 'key tag');
+    const readKey = (...path: string[]) => readKeyProperty('WrappingKey', path, true);
+    const tag = readOnlyEntry(readKey('Tags'), 'key tag');
 
     expect(readAttribute(keyBlock, 'deletion_window_in_days')).toBe(
-      String(properties.PendingWindowInDays)
+      String(readKey('PendingWindowInDays'))
     );
     expect(readAttribute(keyBlock, 'bypass_policy_lockout_safety_check')).toBe(
-      String(properties.BypassPolicyLockoutSafetyCheck)
+      String(readKey('BypassPolicyLockoutSafetyCheck'))
     );
-    expect([tag.Key, tag.Value]).toEqual(['fiducy-stack', gatewayStackName]);
+    expect([readChild(tag, 'Key'), readChild(tag, 'Value')]).toEqual([
+      'fiducy-stack',
+      gatewayStackName
+    ]);
     expect(keyBlock).toMatch(/tags = \{\s*fiducy-stack = var\.gateway_stack_name\s*\}/);
   });
 
   it('configure the audit log bucket the same way, old versions included', () => {
-    const properties = readKeyProperty('AuditBucket', [], true) as AuditBucketProperties;
+    const readBucket = (...path: string[]) => readKeyProperty('AuditBucket', path, true);
     const versioning = readResourceBlock(mainConfiguration, 'aws_s3_bucket_versioning', 'audit');
     const accessBlock = readResourceBlock(
       mainConfiguration,
@@ -80,20 +78,23 @@ describe('the Terraform key module and the CloudFormation key stack resources', 
       'audit'
     );
     const rule = readNestedBlock(lifecycleBlock, 'rule');
-    const stackRule = onlyEntry(properties.LifecycleConfiguration.Rules, 'lifecycle rule');
+    const stackRule = readOnlyEntry(
+      readBucket('LifecycleConfiguration', 'Rules'),
+      'lifecycle rule'
+    );
 
-    expect(readAttribute(readNestedBlock(versioning, 'versioning_configuration'), 'status')).toBe(
-      properties.VersioningConfiguration.Status
+    expect(readBucket('VersioningConfiguration', 'Status')).toBe(
+      readAttribute(readNestedBlock(versioning, 'versioning_configuration'), 'status')
     );
     for (const [stackFlag, moduleFlag] of publicAccessFlags) {
       expect(readAttribute(accessBlock, moduleFlag)).toBe(
-        String(properties.PublicAccessBlockConfiguration[stackFlag])
+        String(readBucket('PublicAccessBlockConfiguration', stackFlag))
       );
     }
-    expect(readAttribute(rule, 'id')).toBe(stackRule.Id);
-    expect(readAttribute(rule, 'status')).toBe(stackRule.Status);
+    expect(readChild(stackRule, 'Id')).toBe(readAttribute(rule, 'id'));
+    expect(readChild(stackRule, 'Status')).toBe(readAttribute(rule, 'status'));
     expect(readAttribute(readNestedBlock(rule, 'expiration'), 'days')).toBe(
-      String(stackRule.ExpirationInDays)
+      String(readChild(stackRule, 'ExpirationInDays'))
     );
     expect(lifecycleBlock).not.toContain('noncurrent_version_expiration');
   });
@@ -105,12 +106,12 @@ describe('the Terraform key module and the CloudFormation key stack resources', 
       'aws_sns_topic_subscription',
       'alert_email'
     );
-    const properties = readKeyProperty('AlertTopic', [], true) as AlertTopicProperties;
-    const subscription = onlyEntry(properties.Subscription, 'topic subscription');
+    const readTopic = (...path: string[]) => readKeyProperty('AlertTopic', path, true);
+    const subscription = readOnlyEntry(readTopic('Subscription'), 'topic subscription');
 
-    expect(readAttribute(topicBlock, 'display_name')).toBe(properties.DisplayName);
-    expect(readAttribute(subscriptionBlock, 'protocol')).toBe(subscription.Protocol);
-    expect(subscription.Endpoint).toBe(alertEmail);
+    expect(readTopic('DisplayName')).toBe(readAttribute(topicBlock, 'display_name'));
+    expect(readChild(subscription, 'Protocol')).toBe(readAttribute(subscriptionBlock, 'protocol'));
+    expect(readChild(subscription, 'Endpoint')).toBe(alertEmail);
     expect(readAttribute(subscriptionBlock, 'endpoint')).toBe('var.alert_email');
   });
 
