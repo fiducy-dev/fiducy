@@ -10,9 +10,9 @@ import { REQUEST_TOO_LARGE_MESSAGE } from '../src/constants';
 import { createMemoryAppDirectory, createMemoryKeyStore } from '../src/memoryStores';
 import { createMemoryUsageLedger } from '../src/memoryStores';
 import { createGateway } from '../src/router';
+import { readStoredHandle } from './responseReaders';
 
 import type { AppRegistration } from '../src/types';
-import type { StoreKeyResponseBody } from './types';
 
 const HAULAGE_APP: AppRegistration = {
   appID: 'app_haulage',
@@ -22,7 +22,13 @@ const HAULAGE_APP: AppRegistration = {
   allowedOrigins: ['https://haulage.example']
 };
 
+const ONE_CALL_AT_A_TIME_APP: AppRegistration = {
+  ...HAULAGE_APP,
+  spendLimits: { concurrentRequestLimitPerKey: 1 }
+};
+
 const SILENT_PROVIDER_PATH = '/v1/silent';
+const CHAT_PATH = '/openai/v1/chat/completions';
 const SLOW_STREAM_PROVIDER_PATH = '/v1/slow-stream';
 const TEST_DEADLINE_MILLISECONDS = 300;
 const DEADLINE_MARGIN_MILLISECONDS = 500;
@@ -59,26 +65,33 @@ function startFakeProvider() {
   });
 }
 
-beforeAll(async () => {
-  const provider = startFakeProvider();
+async function startGateway(app: AppRegistration, providerURL: string) {
   const gateway = createGateway({
     keyWrapper: createLocalKeyWrapper(crypto.getRandomValues(new Uint8Array(32))),
     keyStore: createMemoryKeyStore(),
-    appDirectory: await createMemoryAppDirectory([HAULAGE_APP]),
+    appDirectory: await createMemoryAppDirectory([app]),
     usageLedger: createMemoryUsageLedger(),
-    providerRegistry: createProviderRegistry({ openai: provider.url.toString() }),
+    providerRegistry: createProviderRegistry({ openai: providerURL }),
     providerResponseDeadlineMilliseconds: TEST_DEADLINE_MILLISECONDS
   });
   const server = Bun.serve({ port: 0, fetch: gateway });
-  gatewayURL = `http://localhost:${server.port}`;
-  stopGateway = () => server.stop(true);
-  stopProvider = () => provider.stop(true);
+  const gatewayURL = `http://localhost:${server.port}`;
   const stored = await fetch(`${gatewayURL}/keys`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ appID: HAULAGE_APP.appID, apiKey: SAMPLE_API_KEY })
+    body: JSON.stringify({ appID: app.appID, apiKey: SAMPLE_API_KEY })
   });
-  handle = ((await stored.json()) as StoreKeyResponseBody).data.handle;
+  const handle = readStoredHandle(await stored.json());
+  return { gatewayURL, handle, stop: () => server.stop(true) };
+}
+
+beforeAll(async () => {
+  const provider = startFakeProvider();
+  const started = await startGateway(HAULAGE_APP, provider.url.toString());
+  gatewayURL = started.gatewayURL;
+  handle = started.handle;
+  stopGateway = started.stop;
+  stopProvider = () => provider.stop(true);
 });
 
 afterAll(() => {
@@ -86,13 +99,13 @@ afterAll(() => {
   stopProvider();
 });
 
-function callProvider(path: string, body?: string) {
-  return fetch(`${gatewayURL}${path}`, {
+function callProvider(path: string, body?: string, target = { gatewayURL, handle }) {
+  return fetch(`${target.gatewayURL}${path}`, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${HAULAGE_APP.appSecret}`,
       'content-type': 'application/json',
-      'x-key-handle': handle
+      'x-key-handle': target.handle
     },
     body:
       body ?? JSON.stringify({ model: 'gpt-4o-mini', messages: [{ role: 'user', content: 'Hi' }] })
@@ -115,7 +128,7 @@ describe('capping how large a request body may be', () => {
   it('refuses a body one byte over the limit without reading it', async () => {
     const body = buildChatBodyOfExactly(MAXIMUM_REQUEST_BODY_BYTES + 1);
     expect(body.length).toBe(MAXIMUM_REQUEST_BODY_BYTES + 1);
-    const response = await callProvider('/openai/v1/chat/completions', body);
+    const response = await callProvider(CHAT_PATH, body);
     expect(response.status).toBe(413);
     expect(response.headers.get(GATEWAY_ERROR_HEADER)).toBe(GATEWAY_FAILURE_ERROR);
     expect(await response.json()).toEqual({ data: null, message: REQUEST_TOO_LARGE_MESSAGE });
@@ -123,7 +136,7 @@ describe('capping how large a request body may be', () => {
 
   it('accepts a body one byte under the limit', async () => {
     const body = buildChatBodyOfExactly(MAXIMUM_REQUEST_BODY_BYTES - 1);
-    const response = await callProvider('/openai/v1/chat/completions', body);
+    const response = await callProvider(CHAT_PATH, body);
     expect(response.status).toBe(200);
   });
 });
@@ -148,5 +161,18 @@ describe('capping how long the gateway waits for a provider', () => {
     expect(response.status).toBe(200);
     expect(relayed).toBe(OPENAI_STREAM_CHUNKS.join(''));
     expect(Date.now() - startedAt).toBeGreaterThan(TEST_DEADLINE_MILLISECONDS);
+  });
+});
+
+describe('giving the reservation back when the provider runs out of time', () => {
+  it('frees the one running-call slot so the next call is not refused', async () => {
+    const silentProvider = Bun.serve({ port: 0, fetch: () => new Promise<Response>(() => {}) });
+    const target = await startGateway(ONE_CALL_AT_A_TIME_APP, silentProvider.url.toString());
+    const firstResponse = await callProvider(CHAT_PATH, undefined, target);
+    const secondResponse = await callProvider(CHAT_PATH, undefined, target);
+    target.stop();
+    silentProvider.stop(true);
+    expect(firstResponse.status).toBe(504);
+    expect(secondResponse.status).toBe(504);
   });
 });
