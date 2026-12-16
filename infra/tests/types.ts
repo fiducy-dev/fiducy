@@ -12,7 +12,14 @@ export interface CloudFormationResource {
   Type: string;
   Condition?: string;
   DeletionPolicy?: string;
+  UpdateReplacePolicy?: string;
+  DependsOn?: unknown;
   Properties: Record<string, unknown>;
+}
+
+export interface GatewayOptions {
+  sendAlerts?: boolean;
+  deployFromGitHub?: boolean;
 }
 
 export interface EvaluationContext {
@@ -22,9 +29,13 @@ export interface EvaluationContext {
   resourceAttributes: Record<string, string>;
 }
 
-export interface PolicyDocument {
-  Version: string;
-  Statement: unknown;
+export interface PolicyStatement {
+  sid: string;
+  effect: string;
+  principal: unknown;
+  actions: string[];
+  resources: string[];
+  condition: unknown;
 }
 
 export interface NormalizedStatement {
@@ -36,29 +47,15 @@ export interface NormalizedStatement {
   condition: string;
 }
 
-export interface KeyProperties {
-  PendingWindowInDays: number;
-  BypassPolicyLockoutSafetyCheck: boolean;
-  Tags: { Key: string; Value: string }[];
+export interface AlertRuleScope {
+  path: string[];
+  value: unknown;
 }
 
-export interface AuditBucketProperties {
-  VersioningConfiguration: { Status: string };
-  PublicAccessBlockConfiguration: Record<string, boolean>;
-  LifecycleConfiguration: { Rules: { Id: string; Status: string; ExpirationInDays: number }[] };
-}
-
-export interface AlertTopicProperties {
-  DisplayName: string;
-  Subscription: { Protocol: string; Endpoint: string }[];
-}
-
-export interface KeysTableProperties {
-  BillingMode: string;
-  AttributeDefinitions: { AttributeName: string; AttributeType: string }[];
-  KeySchema: { AttributeName: string; KeyType: string }[];
-  DeletionProtectionEnabled: boolean;
-  PointInTimeRecoverySpecification: { PointInTimeRecoveryEnabled: boolean };
-  SSESpecification: { SSEEnabled: boolean };
-  TimeToLiveSpecification: { AttributeName: string; Enabled: boolean };
+export interface AlertRuleExpectation {
+  resource: string;
+  watches: string;
+  sources: string[];
+  events: string[];
+  scopes: AlertRuleScope[];
 }

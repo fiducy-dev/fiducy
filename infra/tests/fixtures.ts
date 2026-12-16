@@ -3,18 +3,19 @@ import { join } from 'node:path';
 
 import { evaluate, parseTemplate } from './cloudformation';
 import { renderPolicyTemplate } from './terraform';
+import { isRecord, readChild } from './values';
 
-import type { EvaluationContext } from './types';
+import type { CloudFormationTemplate, EvaluationContext, GatewayOptions } from './types';
 
 const infraDirectory = join(import.meta.dir, '..');
 
 export const moduleDirectory = join(infraDirectory, 'terraform', 'key');
-const accountID = '111122223333';
-const region = 'us-east-1';
+export const accountID = '111122223333';
+export const region = 'us-east-1';
 export const gatewayStackName = 'fiducy-prototype';
-const custodianRoleUniqueID = 'AROAEXAMPLEUNIQUEID';
+export const custodianRoleUniqueID = 'AROAEXAMPLEUNIQUEID';
 const custodianUserArns = [`arn:aws:iam::${accountID}:user/first-custodian`];
-const alertTopicArn = `arn:aws:sns:${region}:${accountID}:${gatewayStackName}-alerts`;
+export const alertTopicArn = `arn:aws:sns:${region}:${accountID}:${gatewayStackName}-alerts`;
 const auditBucketName = `${gatewayStackName}-audit-abc123`;
 
 export const alertEmail = 'alerts@fiducy.example';
@@ -26,11 +27,24 @@ export const publicAccessFlags = [
   ['RestrictPublicBuckets', 'restrict_public_buckets']
 ] as const;
 
-const enclaveImageSha384 = 'c7b1a9';
-const enclaveConfigSha384 = 'f04e22';
+export const enclaveImageSha384 = 'c7b1a9';
+export const enclaveConfigSha384 = 'f04e22';
 
-export const stackTemplate = parseTemplate(
+export const keyArn = `arn:aws:kms:${region}:${accountID}:key/8a1f0c7e`;
+export const keysTableName = `${gatewayStackName}-keys`;
+export const gitHubRepository = 'fiducy-dev/fiducy';
+export const deployerRoleName = `${gatewayStackName}-deployer`;
+export const hostRoleName = `${gatewayStackName}-host`;
+export const hostInstanceID = 'i-0abcdef1234567890';
+const deployBucketName = `${gatewayStackName}-deploy-abc123`;
+export const oidcProviderArn = `arn:aws:iam::${accountID}:oidc-provider/token.actions.githubusercontent.com`;
+
+export const keyTemplate = parseTemplate(
   readFileSync(join(infraDirectory, 'aws', 'key.yaml'), 'utf8')
+);
+
+export const gatewayTemplate = parseTemplate(
+  readFileSync(join(infraDirectory, 'aws', 'stack.yaml'), 'utf8')
 );
 
 export const mainConfiguration = readFileSync(join(moduleDirectory, 'main.tf'), 'utf8');
@@ -44,7 +58,7 @@ export const policyTemplateFiles = [
   'key.json.tftpl'
 ];
 
-export const buildContext = (sendAlerts: boolean): EvaluationContext => ({
+export const buildKeyContext = (sendAlerts: boolean): EvaluationContext => ({
   parameters: {
     GatewayStackName: gatewayStackName,
     EnclaveImageSha384: enclaveImageSha384,
@@ -68,6 +82,39 @@ export const buildContext = (sendAlerts: boolean): EvaluationContext => ({
   }
 });
 
+export const buildGatewayContext = ({
+  sendAlerts = true,
+  deployFromGitHub = true
+}: GatewayOptions = {}): EvaluationContext => ({
+  parameters: {
+    AmiId: 'ami-0ec3a4c0bc5f2e1d7',
+    InstanceType: 'm5.xlarge',
+    KeyArn: keyArn,
+    GitHubRepository: gitHubRepository,
+    GitHubOIDCProviderArn: '',
+    EnableGitHubDeploy: deployFromGitHub ? 'true' : 'false',
+    KeysTableName: keysTableName,
+    AlertTopicArn: sendAlerts ? alertTopicArn : ''
+  },
+  pseudoParameters: {
+    'AWS::AccountId': accountID,
+    'AWS::Region': region,
+    'AWS::StackName': gatewayStackName
+  },
+  resourceReferences: {
+    DeployBucket: deployBucketName,
+    DeployerRole: deployerRoleName,
+    GitHubOIDCProvider: oidcProviderArn,
+    Host: hostInstanceID,
+    HostRole: hostRoleName
+  },
+  resourceAttributes: {
+    'DeployBucket.Arn': `arn:aws:s3:::${deployBucketName}`,
+    'DeployerRole.Arn': `arn:aws:iam::${accountID}:role/${deployerRoleName}`,
+    'HostSecurityGroup.GroupId': 'sg-0abcdef1234567890'
+  }
+});
+
 const terraformValues = {
   account_id: accountID,
   region,
@@ -86,26 +133,33 @@ export const readModulePolicy = (file: string): unknown =>
     terraformValues
   );
 
-export const readStackProperty = (
+const readProperty = (
+  template: CloudFormationTemplate,
+  file: string,
+  context: EvaluationContext,
   resource: string,
-  path: string[],
-  sendAlerts: boolean
+  path: string[]
 ): unknown => {
-  const properties = stackTemplate.Resources[resource]?.Properties;
+  const properties = template.Resources[resource]?.Properties;
   if (properties === undefined) {
-    throw new Error(`infra/aws/key.yaml has no resource ${resource}`);
+    throw new Error(`${file} has no resource ${resource}`);
   }
-  const document = path.reduce<unknown>(
-    (node, key) => (node as Record<string, unknown>)[key],
-    properties
-  );
-  return evaluate(document, buildContext(sendAlerts), stackTemplate.Conditions);
+  const document = path.reduce<unknown>(readChild, properties);
+  return evaluate(document, context, template.Conditions);
 };
 
-export const onlyEntry = <Entry>(entries: Entry[], label: string): Entry => {
-  const [entry] = entries;
-  if (entries.length !== 1 || entry === undefined) {
-    throw new Error(`Expected one ${label} in infra/aws/key.yaml, found ${entries.length}`);
-  }
-  return entry;
-};
+export const readKeyProperty = (resource: string, path: string[], sendAlerts: boolean): unknown =>
+  readProperty(keyTemplate, 'infra/aws/key.yaml', buildKeyContext(sendAlerts), resource, path);
+
+export const readGatewayProperty = (
+  resource: string,
+  path: string[],
+  options: GatewayOptions = {}
+): unknown =>
+  readProperty(
+    gatewayTemplate,
+    'infra/aws/stack.yaml',
+    buildGatewayContext(options),
+    resource,
+    path
+  );
