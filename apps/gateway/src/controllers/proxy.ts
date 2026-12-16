@@ -1,13 +1,15 @@
+import { fail, succeed } from '@fiducy/core';
 import { buildUpstreamRequest, isPathAllowed, relayResponse } from '@fiducy/providers';
 
 import { authenticateApp, refuseFrozenApp } from '../authentication';
+import { PROVIDER_DEADLINE_MESSAGE } from '../constants';
 import { enforceRequestLimit, resolveApiKey } from '../resolveKey';
 import { describeFailure, respondWithFailure } from '../responses';
 import { startMeteredCall } from '../spendGuard';
 
 import type { ProviderName, TokenUsage, UsageOutcome } from '@fiducy/providers';
-import type { GatewayDependencies, MeteredCall, ResolvedGatewayDependencies } from '../types';
-import type { UsageEvent } from '../types';
+import type { GatewayDependencies, GatewayResult, MeteredCall } from '../types';
+import type { ResolvedGatewayDependencies, UsageEvent } from '../types';
 
 function normalizeError(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -19,12 +21,23 @@ function recordUsageInBackground(dependencies: GatewayDependencies, event: Usage
   });
 }
 
-async function fetchUpstream(upstreamRequest: Request) {
+async function fetchUpstream(
+  upstreamRequest: Request,
+  deadlineMilliseconds: number
+): Promise<GatewayResult<Response>> {
+  const abortProviderCall = new AbortController();
+  const deadlineTimer = setTimeout(() => abortProviderCall.abort(), deadlineMilliseconds);
   try {
-    return await fetch(upstreamRequest);
+    return succeed(await fetch(upstreamRequest, { signal: abortProviderCall.signal }));
   } catch (error) {
+    if (abortProviderCall.signal.aborted) {
+      console.error(`Provider did not answer within ${deadlineMilliseconds} ms`);
+      return fail(describeFailure(504, PROVIDER_DEADLINE_MESSAGE));
+    }
     console.error(`Provider request failed: ${normalizeError(error)}`);
-    return null;
+    return fail(describeFailure(502, 'The provider could not be reached'));
+  } finally {
+    clearTimeout(deadlineTimer);
   }
 }
 
@@ -84,10 +97,13 @@ export async function proxyProviderRequest(
     return respondWithFailure(describeFailure(400, 'This provider path is not allowed'));
   }
 
-  const upstreamResponse = await fetchUpstream(upstreamRequest.value);
-  if (!upstreamResponse) {
+  const upstreamResponse = await fetchUpstream(
+    upstreamRequest.value,
+    dependencies.providerResponseDeadlineMilliseconds
+  );
+  if (!upstreamResponse.ok) {
     meteredCall?.refund();
-    return respondWithFailure(describeFailure(502, 'The provider could not be reached'));
+    return respondWithFailure(upstreamResponse.error);
   }
 
   const onUsage = (usage: TokenUsage, outcome: UsageOutcome) => {
@@ -100,5 +116,5 @@ export async function proxyProviderRequest(
       recordedAt: new Date()
     });
   };
-  return relayWithSettlement(upstreamResponse, apiKey, meteredCall, onUsage);
+  return relayWithSettlement(upstreamResponse.value, apiKey, meteredCall, onUsage);
 }
