@@ -76,6 +76,7 @@ window.readDevices = () =>
   new Promise((resolve) => {
     const opening = indexedDB.open('fiducy', 1);
     opening.onsuccess = () => {
+      if (!opening.result.objectStoreNames.contains('devices')) return resolve([]);
       const reading = opening.result.transaction('devices').objectStore('devices').getAll();
       reading.onsuccess = () => resolve(reading.result);
     };

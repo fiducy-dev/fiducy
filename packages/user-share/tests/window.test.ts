@@ -141,8 +141,11 @@ describe('the user share in a real browser', () => {
 
   it('never falls back to a device key when the user cancels', async () => {
     const vault = await startTestWindow();
-    const device = { hasPrf: true, isUserVerified: false };
-    const { page, close } = await openWindow(browser, vault.origin, device);
+    const { page, close } = await openWindow(browser, vault.origin, PASSKEY_DEVICE);
+    await page.evaluate(() => {
+      navigator.credentials.create = () =>
+        Promise.reject(new DOMException('The user cancelled', 'NotAllowedError'));
+    });
     const connected = await page.evaluate(() => window.connectKey('sk-first'));
     expect(connected.error).toBe('user_cancelled');
     expect(await page.evaluate(async () => (await window.readDevices()).length)).toBe(0);
