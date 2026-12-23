@@ -2,24 +2,16 @@ import { fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
 
 import { findAppKey } from './appKey.ts';
-import type { AppKeyring } from './appKey.ts';
 import { decodeText, encodeText } from './encoding.ts';
 import { openHandle } from './handle.ts';
 import { APP_SHARE_LENGTH, NONCE_LENGTH } from './types.ts';
-import type { AppShareContext, AppUser, OpenFailure, OpenedAppShare } from './types.ts';
+import type { AcceptedHandle, AppKeyring, AppShareContext, AppUser } from './types.ts';
+import type { OpenFailure, OpenedAppShare } from './types.ts';
 import { decodeVersionedText, encodeAssociatedData, encodeVersionedText } from './versioned.ts';
 
 const STORED_SHARE_PREFIX = 'fiducy_stored_';
 const STORED_SHARE_LABEL = 'fiducy stored app share';
 
-export interface AcceptedHandle {
-  recordId: string;
-  // The only thing the app saves in its database.
-  storedShare: string;
-}
-
-// Opens a new handle and locks the app share again under the storage key. The handle itself is
-// sealed with a public key, which is fine for a trip but not for years in a database.
 export async function acceptHandle(
   keyring: AppKeyring,
   handle: string,
@@ -37,30 +29,27 @@ export async function openStoredShare(
 ): Promise<Result<OpenedAppShare, OpenFailure>> {
   const decoded = decodeVersionedText(STORED_SHARE_PREFIX, storedShare);
   if (!decoded.ok) return decoded;
-  const [keyId, encodedRecordId, nonce, ciphertext, ...extra] = decoded.value;
-  if (!keyId || !encodedRecordId || !nonce || !ciphertext || extra.length > 0) {
+  const [keyID, encodedRecordID, nonce, ciphertext, ...extra] = decoded.value;
+  if (!keyID || !encodedRecordID || !nonce || !ciphertext || extra.length > 0) {
     return fail('malformed');
   }
   if (nonce.length !== NONCE_LENGTH) return fail('malformed');
 
-  const appKey = findAppKey(keyring, keyId);
+  const appKey = findAppKey(keyring, keyID);
   if (!appKey) return fail('unknown_key');
 
-  const recordId = decodeText(encodedRecordId);
-  const additionalData = encodeAssociatedData(STORED_SHARE_LABEL, keyId, { ...user, recordId });
+  const recordID = decodeText(encodedRecordID);
+  const additionalData = encodeAssociatedData(STORED_SHARE_LABEL, keyID, { ...user, recordID });
   try {
     const algorithm = { name: 'AES-GCM', iv: nonce, additionalData };
     const appShare = await crypto.subtle.decrypt(algorithm, appKey.storageKey, ciphertext);
     if (appShare.byteLength !== APP_SHARE_LENGTH) return fail('malformed');
-    return succeed({ recordId, appShare: new Uint8Array(appShare) });
+    return succeed({ recordID, appShare: new Uint8Array(appShare) });
   } catch {
     return fail('wrong_key_or_tampered');
   }
 }
 
-// Run over every row after changing the share secret. The previous secret can then be deleted.
-// Save the result only if the row still holds the old value, or a key the user replaced in the
-// meantime is overwritten.
 export async function rotateStoredShare(
   keyring: AppKeyring,
   storedShare: string,
@@ -73,17 +62,17 @@ export async function rotateStoredShare(
 
 async function storeAppShare(
   { current }: AppKeyring,
-  { recordId, appShare }: OpenedAppShare,
+  { recordID, appShare }: OpenedAppShare,
   user: AppUser
 ): Promise<AcceptedHandle> {
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE_LENGTH));
   const additionalData = encodeAssociatedData(STORED_SHARE_LABEL, current.id, {
     ...user,
-    recordId
+    recordID
   });
   const algorithm = { name: 'AES-GCM', iv: nonce, additionalData };
   const ciphertext = await crypto.subtle.encrypt(algorithm, current.storageKey, appShare);
   appShare.fill(0);
-  const fields = [current.id, encodeText(recordId), nonce, new Uint8Array(ciphertext)];
-  return { recordId, storedShare: encodeVersionedText(STORED_SHARE_PREFIX, fields) };
+  const fields = [current.id, encodeText(recordID), nonce, new Uint8Array(ciphertext)];
+  return { recordID, storedShare: encodeVersionedText(STORED_SHARE_PREFIX, fields) };
 }

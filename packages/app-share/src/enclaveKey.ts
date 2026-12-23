@@ -1,12 +1,13 @@
 import { fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
-import { decideAttestation, verifyGatewayAttestation } from '@fiducy/core/attestation';
-import { describeAttestationError, describeRefusedAttestation } from '@fiducy/core/attestation';
-import { describeSkippedAttestation, isLocalGateway } from '@fiducy/core/attestation';
+import { decideAttestation, describeAttestationError } from '@fiducy/core/attestation';
+import { describeRefusedAttestation, describeSkippedAttestation } from '@fiducy/core/attestation';
+import { isLocalGateway, verifyGatewayAttestation } from '@fiducy/core/attestation';
 import type { AttestationPolicyInput, FetchAttestation } from '@fiducy/core/attestation';
 
-import { areBytesEqual, decodeBase64URL, encodeFields } from './encoding.ts';
-import { encodeText, hashBytes } from './encoding.ts';
+import { areBytesEqual, decodeBase64URL, encodeFields, encodeText } from './encoding.ts';
+import { hashBytes } from './encoding.ts';
+import type { EnclaveKey, EnclaveKeySource, EnclaveKeySourceInput } from './types.ts';
 
 export const ENCLAVE_KEY_ROUTE = '/enclave-key';
 
@@ -14,31 +15,10 @@ const ENCLAVE_KEY_LABEL = 'fiducy enclave key v1';
 const MAXIMUM_AGE_MILLISECONDS = 60 * 60 * 1000;
 const TIMEOUT_MILLISECONDS = 10_000;
 
-export interface EnclaveKey {
-  id: Bytes;
-  publicKey: Bytes;
-}
-
-export interface EnclaveKeySource {
-  // The error is a sentence for the developer that says why the enclave was refused.
-  read: () => Promise<Result<EnclaveKey, string>>;
-  // Call this when the enclave says it doesn't know the key, which happens after a restart.
-  forget: (keyId: Bytes) => Promise<void>;
-}
-
-export interface EnclaveKeySourceInput extends AttestationPolicyInput {
-  fetch?: FetchAttestation;
-  // Tests replace this to trust their own root certificate.
-  verifyAttestation?: typeof verifyGatewayAttestation;
-}
-
-// The enclave puts this in the attestation's user_data. Nitro allows 1,024 bytes there and the
-// hybrid public key is 1,216, so the document carries its hash and the key travels beside it.
 export async function hashEnclaveKeyForAttestation(publicKey: Bytes): Promise<Bytes> {
   return hashBytes(encodeFields([encodeText(ENCLAVE_KEY_LABEL), publicKey]));
 }
 
-// Checks the enclave once and remembers its key for an hour, instead of on every call.
 export function createEnclaveKeySource(input: EnclaveKeySourceInput): EnclaveKeySource {
   let cached: { key: Promise<Result<EnclaveKey, string>>; expiresAt: number } | null = null;
 
@@ -52,11 +32,10 @@ export function createEnclaveKeySource(input: EnclaveKeySourceInput): EnclaveKey
     return result;
   };
 
-  const forget = async (keyId: Bytes) => {
+  const forget = async (keyID: Bytes) => {
     const attempt = cached;
     const result = await attempt?.key;
-    // Another call may have fetched the new key already, so only drop the one that was refused.
-    if (result?.ok && areBytesEqual(result.value.id, keyId) && cached === attempt) cached = null;
+    if (result?.ok && areBytesEqual(result.value.id, keyID) && cached === attempt) cached = null;
   };
 
   return { read, forget };

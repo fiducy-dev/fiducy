@@ -3,8 +3,7 @@ export { createEnclaveKeySource } from './enclaveKey.ts';
 export { createProviderFetch, sendAppHalfWithoutPrompt } from './sendAppHalf.ts';
 export { acceptHandle, rotateStoredShare } from './storedShare.ts';
 
-export type { AppKey, AppKeyring } from './appKey.ts';
-export type { EnclaveKey, EnclaveKeySource, EnclaveKeySourceInput } from './enclaveKey.ts';
-export type { AppHalfInput, ProviderFetch } from './sendAppHalf.ts';
-export type { AcceptedHandle } from './storedShare.ts';
-export type { AppShareContext, AppUser, CallRules, OpenFailure } from './types.ts';
+export type { AcceptedHandle, AppHalfInput, AppKey, AppKeyring } from './types.ts';
+export type { AppShareContext, AppUser, CallRules, EnclaveKey } from './types.ts';
+export type { EnclaveKeySource, EnclaveKeySourceInput, OpenFailure } from './types.ts';
+export type { ProviderFetch } from './types.ts';

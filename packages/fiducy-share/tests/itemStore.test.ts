@@ -1,4 +1,5 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, setSystemTime } from 'bun:test';
+import { afterAll, afterEach, beforeAll, describe } from 'bun:test';
+import { expect, it, setSystemTime } from 'bun:test';
 import type { AddressInfo } from 'node:net';
 import { CreateTableCommand, DynamoDBClient } from '@aws-sdk/client-dynamodb';
 

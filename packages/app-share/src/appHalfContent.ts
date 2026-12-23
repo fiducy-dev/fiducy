@@ -4,11 +4,8 @@ import { decodeFields, decodeText, encodeFields, encodeText } from './encoding.t
 import { APP_SHARE_LENGTH } from './types.ts';
 import type { AppHalfContent, CallRules, ProviderCall } from './types.ts';
 
-// A path on the provider's own host. "//evil.com" is refused, because URL parsers read it as a
-// host name, and the enclave would send the API key there.
 const TARGET_PATTERN = /^\/(?![/\\])/;
 
-// What gets sealed: the app share, then the rules, then the call if the app server makes one.
 export function encodeAppHalfContent({ appShare, rules, call }: AppHalfContent): Bytes {
   if (appShare.length !== APP_SHARE_LENGTH) {
     throw new Error(`App share must be ${APP_SHARE_LENGTH} bytes, got ${appShare.length}`);
@@ -22,7 +19,6 @@ export function encodeAppHalfContent({ appShare, rules, call }: AppHalfContent):
   return encodeFields(fields);
 }
 
-// The app server wrote this, and it may be hacked, so the enclave checks every part.
 export function decodeAppHalfContent(encoded: Bytes): AppHalfContent | null {
   const fields = decodeFields(encoded);
   if (!fields || (fields.length !== 2 && fields.length !== 4)) return null;
@@ -39,7 +35,6 @@ export function decodeAppHalfContent(encoded: Bytes): AppHalfContent | null {
   return { appShare, rules, call: { method, target, headers, body } };
 }
 
-// Unknown rules are refused, so a misspelled limit fails loudly instead of being ignored.
 function isCallRules(value: unknown): value is CallRules {
   if (!isObject(value)) return false;
   const { allowedModels, maximumOutputTokens, ...unknownRules } = value;

@@ -8,12 +8,12 @@ import { decodeBase64URL } from '../src/encoding.ts';
 import { openStoredShare } from '../src/storedShare.ts';
 import { randomBytes } from './testEnclave.ts';
 
-const user = { appId: 'app_1', userId: 'user_1' };
+const user = { appID: 'app_1', userID: 'user_1' };
 
-async function sealFor(keyring: AppKeyring, appShare = randomBytes(32), recordId = 'record_1') {
+async function sealFor(keyring: AppKeyring, appShare = randomBytes(32), recordID = 'record_1') {
   const publicKey = decodeBase64URL(exportAppPublicKey(keyring));
   if (!publicKey) throw new Error('Bad public key');
-  return sealHandle(publicKey, appShare, { ...user, recordId });
+  return sealHandle(publicKey, appShare, { ...user, recordID });
 }
 
 function unwrap<Value>(result: { ok: true; value: Value } | { ok: false; error: unknown }): Value {
@@ -28,12 +28,12 @@ describe('accepting a handle', () => {
     const handle = await sealFor(keyring, appShare);
 
     const accepted = unwrap(await acceptHandle(keyring, handle, user));
-    expect(accepted.recordId).toBe('record_1');
+    expect(accepted.recordID).toBe('record_1');
     const stored = Buffer.from(accepted.storedShare.replace('fiducy_stored_', ''), 'base64url');
     expect(stored.includes(appShare)).toBe(false);
 
     const opened = unwrap(await openStoredShare(keyring, accepted.storedShare, user));
-    expect(opened).toEqual({ recordId: 'record_1', appShare });
+    expect(opened).toEqual({ recordID: 'record_1', appShare });
   });
 
   it('works again after a restart with the same secret', async () => {
@@ -50,8 +50,8 @@ describe('accepting a handle', () => {
     const keyring = await loadAppKeyring(generateShareSecret());
     const handle = await sealFor(keyring);
     for (const other of [
-      { ...user, userId: 'user_2' },
-      { ...user, appId: 'app_2' }
+      { ...user, userID: 'user_2' },
+      { ...user, appID: 'app_2' }
     ]) {
       expect(await acceptHandle(keyring, handle, other)).toEqual({
         ok: false,
@@ -89,7 +89,7 @@ describe('opening a stored share', () => {
   it('fails for another user, so rows cannot be swapped in the database', async () => {
     const keyring = await loadAppKeyring(generateShareSecret());
     const { storedShare } = unwrap(await acceptHandle(keyring, await sealFor(keyring), user));
-    const opened = await openStoredShare(keyring, storedShare, { ...user, userId: 'user_2' });
+    const opened = await openStoredShare(keyring, storedShare, { ...user, userID: 'user_2' });
     expect(opened).toEqual({ ok: false, error: 'wrong_key_or_tampered' });
   });
 
@@ -97,7 +97,7 @@ describe('opening a stored share', () => {
     const keyring = await loadAppKeyring(generateShareSecret());
     const { storedShare } = unwrap(await acceptHandle(keyring, await sealFor(keyring), user));
     const thief = await loadAppKeyring(generateShareSecret());
-    const thiefWithKeyId = {
+    const thiefWithKeyID = {
       ...thief,
       current: { ...thief.current, id: keyring.current.id }
     };
@@ -105,7 +105,7 @@ describe('opening a stored share', () => {
       ok: false,
       error: 'unknown_key'
     });
-    expect(await openStoredShare(thiefWithKeyId, storedShare, user)).toEqual({
+    expect(await openStoredShare(thiefWithKeyID, storedShare, user)).toEqual({
       ok: false,
       error: 'wrong_key_or_tampered'
     });

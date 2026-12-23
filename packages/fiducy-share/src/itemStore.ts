@@ -1,15 +1,6 @@
 import { DeleteItemCommand, GetItemCommand, PutItemCommand } from '@aws-sdk/client-dynamodb';
 import type { AttributeValue, DynamoDBClient } from '@aws-sdk/client-dynamodb';
-
-// The three things the vault needs from a database. Each is one atomic step, so two requests at
-// the same moment can't both create the same item or both take it.
-export interface ItemStore {
-  // Returns false, and changes nothing, if the key is taken.
-  create: (key: string, value: string, expiresAt?: Date) => Promise<boolean>;
-  read: (key: string) => Promise<string | null>;
-  // Deletes the item and returns what it held.
-  take: (key: string) => Promise<string | null>;
-}
+import type { ItemStore } from './types.ts';
 
 export function createMemoryItemStore(): ItemStore {
   const items = new Map<string, { value: string; expiresAt?: Date }>();
@@ -32,7 +23,6 @@ export function createMemoryItemStore(): ItemStore {
   };
 }
 
-// Uses the same attribute names as the table in infra/aws/key.yaml.
 export function createDynamoItemStore(
   client: Pick<DynamoDBClient, 'send'>,
   tableName: string
@@ -67,7 +57,6 @@ export function createDynamoItemStore(
   };
 }
 
-// DynamoDB deletes expired items in the background and returns them until it does.
 function readValue(item: Record<string, AttributeValue> | undefined): string | null {
   const expiresAt = item?.expiresAt?.N;
   if (expiresAt && isExpired(Number(expiresAt) * 1000)) return null;

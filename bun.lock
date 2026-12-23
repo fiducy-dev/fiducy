@@ -395,6 +395,17 @@
       "name": "@fiducy/testing",
       "version": "0.1.0",
     },
+    "packages/user-share": {
+      "name": "@fiducy/user-share",
+      "version": "0.0.0",
+      "dependencies": {
+        "@fiducy/core": "workspace:*",
+        "@fiducy/fiducy-share": "workspace:*",
+      },
+      "devDependencies": {
+        "playwright": "1.56.1",
+      },
+    },
     "packages/widget": {
       "name": "@fiducy/widget",
       "version": "0.3.0-beta.8",
@@ -816,6 +827,8 @@
     "@fiducy/site": ["@fiducy/site@workspace:apps/site"],
 
     "@fiducy/testing": ["@fiducy/testing@workspace:packages/testing"],
+
+    "@fiducy/user-share": ["@fiducy/user-share@workspace:packages/user-share"],
 
     "@fiducy/widget": ["@fiducy/widget@workspace:packages/widget"],
 

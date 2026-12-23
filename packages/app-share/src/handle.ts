@@ -2,18 +2,16 @@ import { fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
 
 import { findAppKey } from './appKey.ts';
-import type { AppKeyring } from './appKey.ts';
 import { decodeText, encodeText, hashBytes } from './encoding.ts';
 import { openSealedBytes, sealToPublicKey } from './seal.ts';
 import { APP_SHARE_LENGTH } from './types.ts';
-import type { AppShareContext, AppUser, OpenFailure, OpenedAppShare } from './types.ts';
+import type { AppKeyring, AppShareContext, AppUser, OpenFailure } from './types.ts';
+import type { OpenedAppShare } from './types.ts';
 import { decodeVersionedText, encodeAssociatedData, encodeVersionedText } from './versioned.ts';
 
 const HANDLE_PREFIX = 'fiducy_handle_';
 const HANDLE_LABEL = 'fiducy handle';
 
-// Runs in the enclave when a key is added. The handle passes through the user's browser,
-// which can't open it.
 export async function sealHandle(
   appPublicKey: Bytes,
   appShare: Bytes,
@@ -22,19 +20,17 @@ export async function sealHandle(
   if (appShare.length !== APP_SHARE_LENGTH) {
     throw new Error(`App share must be ${APP_SHARE_LENGTH} bytes, got ${appShare.length}`);
   }
-  const keyId = await hashBytes(appPublicKey);
-  const associatedData = encodeAssociatedData(HANDLE_LABEL, keyId, context);
+  const keyID = await hashBytes(appPublicKey);
+  const associatedData = encodeAssociatedData(HANDLE_LABEL, keyID, context);
   const sealed = await sealToPublicKey(appPublicKey, appShare, associatedData);
   return encodeVersionedText(HANDLE_PREFIX, [
-    keyId,
-    encodeText(context.recordId),
+    keyID,
+    encodeText(context.recordID),
     sealed.encapsulatedKey,
     sealed.ciphertext
   ]);
 }
 
-// Runs on the app server. The user must come from the app's own session, never from the request
-// body: a handle made for one user won't open for another.
 export async function openHandle(
   keyring: AppKeyring,
   handle: string,
@@ -42,19 +38,19 @@ export async function openHandle(
 ): Promise<Result<OpenedAppShare, OpenFailure>> {
   const decoded = decodeVersionedText(HANDLE_PREFIX, handle);
   if (!decoded.ok) return decoded;
-  const [keyId, encodedRecordId, encapsulatedKey, ciphertext, ...extra] = decoded.value;
-  if (!keyId || !encodedRecordId || !encapsulatedKey || !ciphertext || extra.length > 0) {
+  const [keyID, encodedRecordID, encapsulatedKey, ciphertext, ...extra] = decoded.value;
+  if (!keyID || !encodedRecordID || !encapsulatedKey || !ciphertext || extra.length > 0) {
     return fail('malformed');
   }
 
-  const appKey = findAppKey(keyring, keyId);
+  const appKey = findAppKey(keyring, keyID);
   if (!appKey) return fail('unknown_key');
 
-  const recordId = decodeText(encodedRecordId);
-  const associatedData = encodeAssociatedData(HANDLE_LABEL, keyId, { ...user, recordId });
+  const recordID = decodeText(encodedRecordID);
+  const associatedData = encodeAssociatedData(HANDLE_LABEL, keyID, { ...user, recordID });
   const sealed = { encapsulatedKey, ciphertext };
   const opened = await openSealedBytes(appKey.privateKey, sealed, associatedData);
   if (!opened.ok) return opened;
   if (opened.value.length !== APP_SHARE_LENGTH) return fail('malformed');
-  return succeed({ recordId, appShare: opened.value });
+  return succeed({ recordID, appShare: opened.value });
 }

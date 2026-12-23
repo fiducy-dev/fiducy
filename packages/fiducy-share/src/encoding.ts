@@ -8,7 +8,6 @@ export function encodeText(text: string): Bytes {
   return textEncoder.encode(text);
 }
 
-// Puts each field's length in front of it, so ("ab", "c") and ("a", "bc") never encode the same.
 export function encodeTextFields(texts: readonly string[]): Bytes {
   const fields = texts.map(encodeText);
   const encoded = new Uint8Array(

@@ -1,11 +1,14 @@
-import { afterEach, describe, expect, it, setSystemTime } from 'bun:test';
+import { afterEach, describe, expect, it } from 'bun:test';
+import { setSystemTime } from 'bun:test';
 
-import { createMemoryItemStore, deleteRecord, finishRecord, openRecord, startRecord } from '../src';
-import type { ShareSource } from '../src';
+import { createMemoryItemStore, deleteRecord, finishRecord, openRecord } from '../src';
+import { startRecord } from '../src';
+import type { ShareWrapper } from '../src';
 import { generateRandomBytes } from '../src/encoding.ts';
 import { recordKey } from '../src/vaultKeys.ts';
 import { createTestPasskey } from './testPasskey.ts';
-import { API_KEY, addFirstKey, createTestVault, unwrap, user } from './testVault.ts';
+import { API_KEY, addFirstKey, createTestVault, unwrap } from './testVault.ts';
+import { user } from './testVault.ts';
 
 const MINUTE = 60 * 1000;
 
@@ -44,9 +47,9 @@ describe('opening a record', () => {
   it('wipes the shares, also when there is no record', async () => {
     const vault = createTestVault();
     const added = await addFirstKey(vault);
-    for (const recordId of [added.recordId, 'missing']) {
+    for (const recordID of [added.recordID, 'missing']) {
       const shares = copyShares(added);
-      await openRecord(vault, { ...user, recordId }, shares);
+      await openRecord(vault, { ...user, recordID }, shares);
       expect([...shares.appShare, ...shares.userShare].every((byte) => byte === 0)).toBe(true);
     }
   });
@@ -55,29 +58,28 @@ describe('opening a record', () => {
     const vault = createTestVault();
     const added = await addFirstKey(vault);
     const unwrapped: Uint8Array[] = [];
-    const shareSource: ShareSource = {
-      ...vault.shareSource,
+    const shareWrapper: ShareWrapper = {
+      ...vault.shareWrapper,
       unwrap: async (...input) => {
-        const result = await vault.shareSource.unwrap(...input);
+        const result = await vault.shareWrapper.unwrap(...input);
         if (result.ok) unwrapped.push(result.value);
         return result;
       }
     };
-    unwrap(await openRecord({ ...vault, shareSource }, added.context, copyShares(added)));
+    unwrap(await openRecord({ ...vault, shareWrapper }, added.context, copyShares(added)));
     expect(unwrapped).toEqual([new Uint8Array(32)]);
   });
 
   it('finds nothing for another user or app', async () => {
     const vault = createTestVault();
     const added = await addFirstKey(vault);
-    for (const other of [{ userId: 'user_2' }, { appId: 'app_2' }]) {
+    for (const other of [{ userID: 'user_2' }, { appID: 'app_2' }]) {
       const context = { ...added.context, ...other };
       const opened = await openRecord(vault, context, copyShares(added));
       expect(opened).toEqual({ ok: false, error: 'no_record' });
     }
   });
 
-  // Someone with write access to the database.
   it('refuses a record that was edited or moved to another user', async () => {
     const records = createMemoryItemStore();
     const vault = createTestVault({ records });
@@ -96,9 +98,17 @@ describe('opening a record', () => {
       await records.take(recordKey(added.context));
     }
 
-    const moved = { ...added.context, userId: 'user_2' };
+    const moved = { ...added.context, userID: 'user_2' };
     await records.create(recordKey(moved), JSON.stringify(stored));
     expect((await openRecord(vault, moved, copyShares(added))).ok).toBe(false);
+  });
+
+  it('makes new shares for every record', async () => {
+    const vault = createTestVault();
+    const first = await startRecord(vault, user, 'openai', API_KEY);
+    const second = await startRecord(vault, user, 'openai', API_KEY);
+    expect(first.appShare).not.toEqual(second.appShare);
+    expect(first.userShare).not.toEqual(second.userShare);
   });
 
   it('stores neither the API key nor a share in readable form', async () => {
@@ -116,16 +126,16 @@ describe('adding a record', () => {
   it('cannot be used before the window finishes', async () => {
     const vault = createTestVault();
     const started = await startRecord(vault, user, 'openai', API_KEY);
-    const context = { ...user, recordId: started.recordId };
+    const context = { ...user, recordID: started.recordID };
     expect(await openRecord(vault, context, started)).toEqual({ ok: false, error: 'no_record' });
   });
 
   it('expires when the window never finishes', async () => {
     const vault = createTestVault();
-    const { recordId } = await startRecord(vault, user, 'openai', API_KEY);
+    const { recordID } = await startRecord(vault, user, 'openai', API_KEY);
     const { passkey } = await createTestPasskey();
     const input = {
-      context: { ...user, recordId },
+      context: { ...user, recordID },
       wrappedUserShare: 'wrapped-share',
       firstPasskey: { passkey, wrappedWrappingKey: 'wrapped-key' }
     };
@@ -135,16 +145,16 @@ describe('adding a record', () => {
 
   it('refuses to finish for another user, or twice', async () => {
     const vault = createTestVault();
-    const { recordId } = await startRecord(vault, user, 'openai', API_KEY);
+    const { recordID } = await startRecord(vault, user, 'openai', API_KEY);
     const { passkey } = await createTestPasskey();
     const firstPasskey = { passkey, wrappedWrappingKey: 'wrapped-key' };
     const input = { wrappedUserShare: 'wrapped-share', firstPasskey };
 
-    const otherContext = { ...user, userId: 'user_2', recordId };
+    const otherContext = { ...user, userID: 'user_2', recordID };
     const notPending = { ok: false, error: 'record_not_pending' } as const;
     expect(await finishRecord(vault, { ...input, context: otherContext })).toEqual(notPending);
 
-    const context = { ...user, recordId };
+    const context = { ...user, recordID };
     unwrap(await finishRecord(vault, { ...input, context }));
     const again = { ...input, context, firstPasskey: null };
     expect(await finishRecord(vault, again)).toEqual(notPending);
@@ -154,25 +164,23 @@ describe('adding a record', () => {
     const vault = createTestVault();
     await addFirstKey(vault);
     const second = await startRecord(vault, user, 'anthropic', 'sk-second');
-    const context = { ...user, recordId: second.recordId };
+    const context = { ...user, recordID: second.recordID };
     const input = { context, wrappedUserShare: 'second-share', firstPasskey: null };
     unwrap(await finishRecord(vault, input));
     expect(unwrap(await openRecord(vault, context, second)).apiKey).toBe('sk-second');
   });
 
-  // A hacked app can open a session for its user, but has no passkey of theirs.
   it('never lets a session add its own passkey to somebody who has one', async () => {
     const vault = createTestVault();
     await addFirstKey(vault);
-    const { recordId } = await startRecord(vault, user, 'openai', 'sk-attacker');
+    const { recordID } = await startRecord(vault, user, 'openai', 'sk-attacker');
     const { passkey } = await createTestPasskey();
     const input = {
-      context: { ...user, recordId },
+      context: { ...user, recordID },
       wrappedUserShare: 'attacker-share',
       firstPasskey: { passkey, wrappedWrappingKey: 'attacker-key' }
     };
     expect(await finishRecord(vault, input)).toEqual({ ok: false, error: 'passkey_exists' });
-    // The real user can still finish it.
     unwrap(await finishRecord(vault, { ...input, firstPasskey: null }));
   });
 
@@ -180,10 +188,10 @@ describe('adding a record', () => {
     const vault = createTestVault();
     const attempts = await Promise.all(
       ['first', 'second'].map(async (name) => {
-        const { recordId } = await startRecord(vault, user, 'openai', API_KEY);
+        const { recordID } = await startRecord(vault, user, 'openai', API_KEY);
         const { passkey } = await createTestPasskey();
         return {
-          context: { ...user, recordId },
+          context: { ...user, recordID },
           wrappedUserShare: name,
           firstPasskey: { passkey, wrappedWrappingKey: name }
         };
@@ -195,8 +203,8 @@ describe('adding a record', () => {
 
   it('asks for a passkey when the user has none', async () => {
     const vault = createTestVault();
-    const { recordId } = await startRecord(vault, user, 'openai', API_KEY);
-    const context = { ...user, recordId };
+    const { recordID } = await startRecord(vault, user, 'openai', API_KEY);
+    const context = { ...user, recordID };
     const input = { context, wrappedUserShare: 'share', firstPasskey: null };
     expect(await finishRecord(vault, input)).toEqual({ ok: false, error: 'passkey_missing' });
   });
@@ -206,7 +214,7 @@ describe('deleting a record', () => {
   it('stops the key from working', async () => {
     const vault = createTestVault();
     const added = await addFirstKey(vault);
-    expect(await deleteRecord(vault, { ...added.context, userId: 'user_2' })).toBe(false);
+    expect(await deleteRecord(vault, { ...added.context, userID: 'user_2' })).toBe(false);
     expect(await deleteRecord(vault, added.context)).toBe(true);
     expect(await deleteRecord(vault, added.context)).toBe(false);
     const opened = await openRecord(vault, added.context, copyShares(added));

@@ -19,7 +19,6 @@ export function encodeNumber(value: number): Bytes {
   return encoded;
 }
 
-// Puts each field's length in front of it, so ("ab", "c") and ("a", "bc") never encode the same.
 export function encodeFields(fields: readonly Bytes[]): Bytes {
   const totalLength = fields.reduce((sum, field) => sum + LENGTH_PREFIX + field.length, 0);
   const encoded = new Uint8Array(totalLength);
@@ -32,7 +31,6 @@ export function encodeFields(fields: readonly Bytes[]): Bytes {
   return encoded;
 }
 
-// The reverse of encodeFields. Returns null if a field is cut short or bytes are left over.
 export function decodeFields(encoded: Bytes): Bytes[] | null {
   const view = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
   const fields: Bytes[] = [];
@@ -52,7 +50,6 @@ export function encodeBase64URL(bytes: Bytes): string {
   return Buffer.from(bytes).toString('base64url');
 }
 
-// Buffer skips characters it doesn't know, so encode again and compare to refuse them.
 export function decodeBase64URL(text: string): Bytes | null {
   const bytes = new Uint8Array(Buffer.from(text, 'base64url'));
   return encodeBase64URL(bytes) === text ? bytes : null;

@@ -1,17 +1,13 @@
 import { decryptSecret, encryptSecret, generateDataKey } from '@fiducy/core';
 import type { Bytes } from '@fiducy/core';
 
-import { buildDocument, buildPayload } from '../../core/tests/attestation/buildDocument.ts';
-import { TEST_PCR0 } from '../../core/tests/attestation/buildDocument.ts';
+import { TEST_PCR0, buildDocument } from '../../core/tests/attestation/buildDocument.ts';
+import { buildPayload } from '../../core/tests/attestation/buildDocument.ts';
 import { APP_HALF_ROUTE, REQUEST_ID_HEADER, UNKNOWN_ENCLAVE_KEY_ERROR } from '../src/enclave.ts';
 import { createKeyPairFromSeed, hashEnclaveKeyForAttestation } from '../src/enclave.ts';
 import { openAppHalf, sealHandle } from '../src/enclave.ts';
-import type {
-  AppHalfContent,
-  AppShareContext,
-  ProviderCall,
-  SealingKeyPair
-} from '../src/enclave.ts';
+import type { AppHalfContent, AppShareContext, ProviderCall } from '../src/enclave.ts';
+import type { SealingKeyPair } from '../src/enclave.ts';
 import { decodeBase64URL, encodeBase64URL, encodeText } from '../src/encoding.ts';
 
 export { TEST_PCR0 };
@@ -28,7 +24,6 @@ interface StoredRecord {
 interface UserHalf {
   context: AppShareContext;
   userShare: Bytes;
-  // Set when the page writes the prompt.
   call: ProviderCall | null;
 }
 
@@ -36,7 +31,7 @@ export function randomBytes(length: number): Bytes {
   return crypto.getRandomValues(new Uint8Array(length));
 }
 
-export function createRequestId(): string {
+export function createRequestID(): string {
   return encodeBase64URL(randomBytes(16));
 }
 
@@ -52,15 +47,13 @@ function refuse(status: number, error: string): Response {
   return Response.json({ message: error }, { status, headers: { 'x-fiducy-error': error } });
 }
 
-// A stand-in for the real enclave, only complete enough to run the app share against. It splits
-// the data key in three, matches the two halves of a call and answers as the AI provider would.
 export async function startTestEnclave() {
   let keyPair: SealingKeyPair = await createKeyPairFromSeed(randomBytes(32));
   let attestedKey: Bytes | null = null;
   const records = new Map<string, StoredRecord>();
   const tickets = new Map<string, UserHalf>();
   const waitingHalves = new Map<string, UserHalf>();
-  const usedRequestIds = new Set<string>();
+  const usedRequestIDs = new Set<string>();
   const receivedRequests: Array<{ headers: Record<string, string>; body: Bytes }> = [];
   const apiKeysUsed: string[] = [];
   const appHalvesOpened: AppHalfContent[] = [];
@@ -69,23 +62,23 @@ export async function startTestEnclave() {
   async function addKey(
     apiKey: string,
     appPublicKey: string,
-    owner: Omit<AppShareContext, 'recordId'>
+    owner: Omit<AppShareContext, 'recordID'>
   ) {
-    const recordId = `record_${encodeBase64URL(randomBytes(9))}`;
-    const context = { ...owner, recordId };
+    const recordID = `record_${encodeBase64URL(randomBytes(9))}`;
+    const context = { ...owner, recordID };
     const dataKey = generateDataKey();
     const appShare = randomBytes(32);
     const userShare = randomBytes(32);
-    const associatedData = encodeText(recordId);
+    const associatedData = encodeText(recordID);
     const plaintext = encodeText(apiKey);
-    records.set(recordId, {
+    records.set(recordID, {
       context,
       fiducyShare: combine(dataKey, appShare, userShare),
       encrypted: await encryptSecret({ plaintext, dataKey, associatedData })
     });
     const publicKey = decodeBase64URL(appPublicKey);
     if (!publicKey) throw new Error('Bad app public key');
-    return { recordId, handle: await sealHandle(publicKey, appShare, context), userShare };
+    return { recordID, handle: await sealHandle(publicKey, appShare, context), userShare };
   }
 
   function createTicket(context: AppShareContext, userShare: Bytes): string {
@@ -94,10 +87,10 @@ export async function startTestEnclave() {
     return ticket;
   }
 
-  async function waitForUserHalf(requestId: string): Promise<UserHalf | null> {
+  async function waitForUserHalf(requestID: string): Promise<UserHalf | null> {
     const deadline = Date.now() + MATCH_TIMEOUT_MILLISECONDS;
     while (Date.now() < deadline) {
-      const userHalf = waitingHalves.get(requestId);
+      const userHalf = waitingHalves.get(requestID);
       if (userHalf) return userHalf;
       await Bun.sleep(5);
     }
@@ -106,32 +99,31 @@ export async function startTestEnclave() {
 
   async function answerCall(request: Request): Promise<Response> {
     const body = new Uint8Array(await request.arrayBuffer());
-    const requestId = request.headers.get(REQUEST_ID_HEADER) ?? '';
+    const requestID = request.headers.get(REQUEST_ID_HEADER) ?? '';
     receivedRequests.push({ headers: Object.fromEntries(request.headers), body });
     if (redirectTo) return Response.redirect(redirectTo, 307);
-    if (usedRequestIds.has(requestId)) return refuse(409, 'request-id-used');
+    if (usedRequestIDs.has(requestID)) return refuse(409, 'request-id-used');
 
-    const userHalf = await waitForUserHalf(requestId);
+    const userHalf = await waitForUserHalf(requestID);
     if (!userHalf) return refuse(408, 'no-user-half');
-    const appHalf = await openAppHalf(keyPair, body, userHalf.context, requestId);
+    const appHalf = await openAppHalf(keyPair, body, userHalf.context, requestID);
     if (!appHalf.ok && appHalf.error === 'unknown_key') {
       return refuse(409, UNKNOWN_ENCLAVE_KEY_ERROR);
     }
-    usedRequestIds.add(requestId);
-    waitingHalves.delete(requestId);
+    usedRequestIDs.add(requestID);
+    waitingHalves.delete(requestID);
     if (!appHalf.ok) return refuse(403, appHalf.error);
     appHalvesOpened.push(appHalf.value);
 
-    const record = records.get(userHalf.context.recordId);
+    const record = records.get(userHalf.context.recordID);
     if (!record) return refuse(404, 'no-record');
     const apiKey = await decryptSecret({
       ...record.encrypted,
       dataKey: combine(record.fiducyShare, appHalf.value.appShare, userHalf.userShare),
-      associatedData: encodeText(userHalf.context.recordId)
+      associatedData: encodeText(userHalf.context.recordID)
     });
     if (!apiKey.ok) return refuse(403, apiKey.error);
     apiKeysUsed.push(new TextDecoder().decode(apiKey.value));
-    // Exactly one side sends the prompt, and that side gets the answer.
     if (Boolean(appHalf.value.call) === Boolean(userHalf.call)) return refuse(400, 'one-prompt');
     if (!appHalf.value.call) return Response.json({ message: 'The page has the answer' });
     return new Response('data: Hello\n\ndata: from the provider\n\n', {
@@ -165,15 +157,13 @@ export async function startTestEnclave() {
     appHalvesOpened,
     addKey,
     createTicket,
-    // What the page does for each call.
-    sendUserHalf: (ticket: string, requestId: string, call: ProviderCall | null = null) => {
+    sendUserHalf: (ticket: string, requestID: string, call: ProviderCall | null = null) => {
       const userHalf = tickets.get(ticket);
-      if (userHalf) waitingHalves.set(requestId, { ...userHalf, call });
+      if (userHalf) waitingHalves.set(requestID, { ...userHalf, call });
     },
     restart: async () => {
       keyPair = await createKeyPairFromSeed(randomBytes(32));
     },
-    // Serve one key while attesting another, as a machine in the middle would.
     attestOtherKey: async () => {
       attestedKey = (await createKeyPairFromSeed(randomBytes(32))).publicKey;
     },

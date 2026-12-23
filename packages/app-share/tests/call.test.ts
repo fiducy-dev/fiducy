@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
+import { afterEach, beforeEach, describe, expect } from 'bun:test';
+import { it, setSystemTime } from 'bun:test';
 
 import { verifyGatewayWithRoot } from '../../core/src/attestation/gateway.ts';
 import { TEST_ROOT_FINGERPRINT } from '../../core/tests/attestation/buildDocument.ts';
@@ -10,17 +11,12 @@ import { sealAppHalf } from '../src/appHalf.ts';
 import { decodeAppHalfContent, encodeAppHalfContent } from '../src/appHalfContent.ts';
 import { createKeyPairFromSeed, openAppHalf } from '../src/enclave.ts';
 import { encodeFields, encodeText } from '../src/encoding.ts';
-import {
-  TEST_PCR0,
-  TEST_PCR16,
-  createRequestId,
-  randomBytes,
-  startTestEnclave
-} from './testEnclave.ts';
+import { TEST_PCR0, TEST_PCR16, createRequestID, randomBytes } from './testEnclave.ts';
+import { startTestEnclave } from './testEnclave.ts';
 
 const API_KEY = 'sk-proj-a81fQ7mXv2Lr9Tn4Wd6Hc3Bk8Pz1Ys5Ue0Ji7Ga2Rf9c2e';
 const PROMPT = JSON.stringify({ model: 'gpt-5', messages: [{ role: 'user', content: 'Hi' }] });
-const user = { appId: 'app_1', userId: 'user_1' };
+const user = { appID: 'app_1', userID: 'user_1' };
 
 let enclave: Awaited<ReturnType<typeof startTestEnclave>>;
 let keyring: AppKeyring;
@@ -44,19 +40,19 @@ async function connectKey(owner = user) {
   const added = await enclave.addKey(API_KEY, exportAppPublicKey(keyring), owner);
   const accepted = await acceptHandle(keyring, added.handle, owner);
   if (!accepted.ok) throw new Error(accepted.error);
-  const { recordId, storedShare } = accepted.value;
-  return { storedShare, ticket: enclave.createTicket({ ...owner, recordId }, added.userShare) };
+  const { recordID, storedShare } = accepted.value;
+  return { storedShare, ticket: enclave.createTicket({ ...owner, recordID }, added.userShare) };
 }
 
-function createInput(storedShare: string, requestId: string, enclaveKeys = readEnclaveKeys()) {
+function createInput(storedShare: string, requestID: string, enclaveKeys = readEnclaveKeys()) {
   const rules = { allowedModels: ['gpt-5'], maximumOutputTokens: 500 };
   const appSecret = 'app-secret-sent-to-fiducy';
   const gatewayURL = enclave.url;
-  return { gatewayURL, appSecret, keyring, enclaveKeys, storedShare, user, requestId, rules };
+  return { gatewayURL, appSecret, keyring, enclaveKeys, storedShare, user, requestID, rules };
 }
 
-function createFetch(storedShare: string, requestId: string, enclaveKeys = readEnclaveKeys()) {
-  return createProviderFetch(createInput(storedShare, requestId, enclaveKeys));
+function createFetch(storedShare: string, requestID: string, enclaveKeys = readEnclaveKeys()) {
+  return createProviderFetch(createInput(storedShare, requestID, enclaveKeys));
 }
 
 function sendPrompt(providerFetch: ReturnType<typeof createProviderFetch>) {
@@ -67,9 +63,8 @@ function sendPrompt(providerFetch: ReturnType<typeof createProviderFetch>) {
   });
 }
 
-async function captureOneRequest(storedShare: string, requestId = createRequestId()) {
-  // No page half yet, so the enclave turns this down without using up the request ID.
-  await sendPrompt(createFetch(storedShare, requestId));
+async function captureOneRequest(storedShare: string, requestID = createRequestID()) {
+  await sendPrompt(createFetch(storedShare, requestID));
   const captured = enclave.receivedRequests.at(-1);
   if (!captured) throw new Error('Nothing was captured');
   return captured;
@@ -83,12 +78,12 @@ describe('one call', () => {
   it('reaches the provider with the real API key, whichever half arrives first', async () => {
     const { storedShare, ticket } = await connectKey();
 
-    const pageFirst = createRequestId();
+    const pageFirst = createRequestID();
     enclave.sendUserHalf(ticket, pageFirst);
     const first = await sendPrompt(createFetch(storedShare, pageFirst));
     expect(await first.text()).toContain('from the provider');
 
-    const serverFirst = createRequestId();
+    const serverFirst = createRequestID();
     const pending = sendPrompt(createFetch(storedShare, serverFirst));
     await Bun.sleep(50);
     enclave.sendUserHalf(ticket, serverFirst);
@@ -98,26 +93,26 @@ describe('one call', () => {
 
   it('is refused when the page never sends the ticket', async () => {
     const { storedShare } = await connectKey();
-    const response = await sendPrompt(createFetch(storedShare, createRequestId()));
+    const response = await sendPrompt(createFetch(storedShare, createRequestID()));
     expect(response.status).toBe(408);
     expect(enclave.apiKeysUsed).toEqual([]);
   });
 
   it("is refused with another user's ticket", async () => {
     const { storedShare } = await connectKey();
-    const other = await connectKey({ ...user, userId: 'user_2' });
-    const requestId = createRequestId();
-    enclave.sendUserHalf(other.ticket, requestId);
-    const response = await sendPrompt(createFetch(storedShare, requestId));
+    const other = await connectKey({ ...user, userID: 'user_2' });
+    const requestID = createRequestID();
+    enclave.sendUserHalf(other.ticket, requestID);
+    const response = await sendPrompt(createFetch(storedShare, requestID));
     expect(await response.json()).toEqual({ message: 'wrong_key_or_tampered' });
     expect(enclave.apiKeysUsed).toEqual([]);
   });
 
   it('is refused when the same request is sent twice', async () => {
     const { storedShare, ticket } = await connectKey();
-    const requestId = createRequestId();
-    enclave.sendUserHalf(ticket, requestId);
-    await sendPrompt(createFetch(storedShare, requestId));
+    const requestID = createRequestID();
+    enclave.sendUserHalf(ticket, requestID);
+    await sendPrompt(createFetch(storedShare, requestID));
 
     const captured = enclave.receivedRequests[0];
     if (!captured) throw new Error('Nothing was captured');
@@ -128,19 +123,19 @@ describe('one call', () => {
   it('is refused under another request ID, or with any byte changed', async () => {
     const { storedShare, ticket } = await connectKey();
     const captured = await captureOneRequest(storedShare);
-    const otherId = createRequestId();
-    enclave.sendUserHalf(ticket, otherId);
+    const otherID = createRequestID();
+    enclave.sendUserHalf(ticket, otherID);
     const moved = await resend(
-      { ...captured.headers, 'x-fiducy-request-id': otherId },
+      { ...captured.headers, 'x-fiducy-request-id': otherID },
       captured.body
     );
     expect(await moved.json()).toEqual({ message: 'wrong_key_or_tampered' });
 
-    const requestId = createRequestId();
-    const { headers, body } = await captureOneRequest(storedShare, requestId);
+    const requestID = createRequestID();
+    const { headers, body } = await captureOneRequest(storedShare, requestID);
     const tampered = body.slice();
     tampered[tampered.length - 1] = (tampered.at(-1) ?? 0) ^ 1;
-    enclave.sendUserHalf(ticket, requestId);
+    enclave.sendUserHalf(ticket, requestID);
     expect(await (await resend(headers, tampered)).json()).toEqual({
       message: 'wrong_key_or_tampered'
     });
@@ -151,9 +146,9 @@ describe('one call', () => {
 describe('what the enclave receives', () => {
   it('has the prompt, rules and provider headers, all hidden on the way', async () => {
     const { storedShare, ticket } = await connectKey();
-    const requestId = createRequestId();
-    enclave.sendUserHalf(ticket, requestId);
-    await sendPrompt(createFetch(storedShare, requestId));
+    const requestID = createRequestID();
+    enclave.sendUserHalf(ticket, requestID);
+    await sendPrompt(createFetch(storedShare, requestID));
 
     const opened = enclave.appHalvesOpened[0];
     expect(opened?.rules).toEqual({ allowedModels: ['gpt-5'], maximumOutputTokens: 500 });
@@ -174,11 +169,11 @@ describe('what the enclave receives', () => {
 
   it('has only the app share and rules when the page writes the prompt', async () => {
     const { storedShare, ticket } = await connectKey();
-    const requestId = createRequestId();
+    const requestID = createRequestID();
     const body = new TextEncoder().encode(PROMPT);
     const pageCall = { method: 'POST', target: '/openai/v1/responses', headers: [], body };
-    enclave.sendUserHalf(ticket, requestId, pageCall);
-    const response = await sendAppHalfWithoutPrompt(createInput(storedShare, requestId));
+    enclave.sendUserHalf(ticket, requestID, pageCall);
+    const response = await sendAppHalfWithoutPrompt(createInput(storedShare, requestID));
 
     expect(await response.json()).toEqual({ message: 'The page has the answer' });
     expect(enclave.appHalvesOpened[0]?.call).toBeNull();
@@ -187,7 +182,7 @@ describe('what the enclave receives', () => {
   });
 
   it('is refused when it was made for another user, record or enclave key', async () => {
-    const context = { ...user, recordId: 'record_1' };
+    const context = { ...user, recordID: 'record_1' };
     const content = { appShare: randomBytes(32), rules: {}, call: null };
     const keyPair = await createKeyPairFromSeed(randomBytes(32));
     const appHalf = await sealAppHalf(keyPair, content, context, 'request');
@@ -195,7 +190,7 @@ describe('what the enclave receives', () => {
       ok: true,
       value: content
     });
-    for (const other of [{ appId: 'app_2' }, { userId: 'user_2' }, { recordId: 'record_2' }]) {
+    for (const other of [{ appID: 'app_2' }, { userID: 'user_2' }, { recordID: 'record_2' }]) {
       const opened = await openAppHalf(keyPair, appHalf, { ...context, ...other }, 'request');
       expect(opened).toEqual({ ok: false, error: 'wrong_key_or_tampered' });
     }
@@ -239,16 +234,16 @@ describe('what the enclave receives', () => {
 describe('the fetch given to a provider SDK', () => {
   it('covers one call only', async () => {
     const { storedShare, ticket } = await connectKey();
-    const requestId = createRequestId();
-    enclave.sendUserHalf(ticket, requestId);
-    const providerFetch = createFetch(storedShare, requestId);
+    const requestID = createRequestID();
+    enclave.sendUserHalf(ticket, requestID);
+    const providerFetch = createFetch(storedShare, requestID);
     await sendPrompt(providerFetch);
     await expect(sendPrompt(providerFetch)).rejects.toThrow('one call');
   });
 
   it('tells provider SDKs not to retry, so the real error is not hidden', async () => {
     const { storedShare } = await connectKey();
-    const refused = await sendPrompt(createFetch(storedShare, createRequestId()));
+    const refused = await sendPrompt(createFetch(storedShare, createRequestID()));
     expect(refused.status).toBe(408);
     expect(refused.headers.get('x-should-retry')).toBe('false');
     expect(await refused.json()).toEqual({ message: 'no-user-half' });
@@ -256,7 +251,7 @@ describe('the fetch given to a provider SDK', () => {
 
   it('refuses other hosts and malformed request IDs', async () => {
     const { storedShare } = await connectKey();
-    const elsewhere = createFetch(storedShare, createRequestId());
+    const elsewhere = createFetch(storedShare, createRequestID());
     await expect(elsewhere('https://example.com/v1')).rejects.toThrow('only goes to');
     expect(() => createFetch(storedShare, 'short')).toThrow('request ID');
   });
@@ -272,7 +267,7 @@ describe('the fetch given to a provider SDK', () => {
     });
     const { storedShare } = await connectKey();
     enclave.redirectCalls(`http://localhost:${otherServer.port}/`);
-    await expect(sendPrompt(createFetch(storedShare, createRequestId()))).rejects.toThrow();
+    await expect(sendPrompt(createFetch(storedShare, createRequestID()))).rejects.toThrow();
     expect(visits).toBe(0);
     otherServer.stop(true);
   });
@@ -282,14 +277,14 @@ describe('checking the enclave', () => {
   it('sends nothing to an enclave running other code', async () => {
     const { storedShare } = await connectKey();
     const keys = readEnclaveKeys('cd'.repeat(48));
-    await expect(sendPrompt(createFetch(storedShare, createRequestId(), keys))).rejects.toThrow();
+    await expect(sendPrompt(createFetch(storedShare, createRequestID(), keys))).rejects.toThrow();
     expect(enclave.receivedRequests).toEqual([]);
   });
 
   it('sends nothing when the key is not the attested one', async () => {
     const { storedShare } = await connectKey();
     await enclave.attestOtherKey();
-    await expect(sendPrompt(createFetch(storedShare, createRequestId()))).rejects.toThrow(
+    await expect(sendPrompt(createFetch(storedShare, createRequestID()))).rejects.toThrow(
       'does not match'
     );
     expect(enclave.receivedRequests).toEqual([]);
@@ -299,9 +294,9 @@ describe('checking the enclave', () => {
     const { storedShare, ticket } = await connectKey();
     const enclaveKeys = readEnclaveKeys();
     const call = async () => {
-      const requestId = createRequestId();
-      enclave.sendUserHalf(ticket, requestId);
-      return (await sendPrompt(createFetch(storedShare, requestId, enclaveKeys))).status;
+      const requestID = createRequestID();
+      enclave.sendUserHalf(ticket, requestID);
+      return (await sendPrompt(createFetch(storedShare, requestID, enclaveKeys))).status;
     };
     const before = await enclaveKeys.read();
     expect(await Promise.all([call(), call(), call()])).toEqual([200, 200, 200]);

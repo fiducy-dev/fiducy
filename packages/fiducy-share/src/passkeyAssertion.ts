@@ -2,7 +2,7 @@ import { fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
 
 import { areBytesEqual, decodeBase64URL, encodeText, hashBytes } from './encoding.ts';
-import type { StoredPasskey } from './types.ts';
+import type { AssertionFailure, ClientData, PasskeyAssertion, StoredPasskey } from './types.ts';
 
 const ES256_ALGORITHM = -7;
 const RS256_ALGORITHM = -257;
@@ -14,27 +14,10 @@ const RELYING_PARTY_HASH_LENGTH = 32;
 const USER_PRESENT_FLAG = 0x01;
 const USER_VERIFIED_FLAG = 0x04;
 
-// What the browser returns from navigator.credentials.get(), in base64url.
-export interface PasskeyAssertion {
-  credentialId: string;
-  clientDataJson: string;
-  authenticatorData: string;
-  signature: string;
-}
-
-export type AssertionFailure =
-  | 'malformed_assertion'
-  | 'wrong_origin'
-  | 'user_not_verified'
-  | 'invalid_signature';
-
-// Reads the challenge the passkey signed. The caller checks that it is one it gave out.
 export function readChallenge(assertion: PasskeyAssertion): string | null {
   return readClientData(assertion)?.challenge ?? null;
 }
 
-// The checks from the WebAuthn standard that matter here. The signature counter is left out,
-// because synced passkeys always report zero.
 export async function verifyAssertion(
   assertion: PasskeyAssertion,
   passkey: StoredPasskey,
@@ -57,29 +40,21 @@ export async function verifyAssertion(
     return fail('user_not_verified');
   }
 
-  const clientDataHash = await hashBytes(decodeBase64URL(assertion.clientDataJson));
+  const clientDataHash = await hashBytes(decodeBase64URL(assertion.clientDataJSON));
   const signedBytes = new Uint8Array([...authenticatorData, ...clientDataHash]);
   const isValid = await verifySignature(passkey, decodeBase64URL(assertion.signature), signedBytes);
   return isValid ? succeed(null) : fail('invalid_signature');
 }
 
-interface ClientData {
-  type?: unknown;
-  challenge?: string;
-  origin?: unknown;
-  crossOrigin?: unknown;
-}
-
-function readClientData({ clientDataJson }: PasskeyAssertion): ClientData | null {
+function readClientData({ clientDataJSON }: PasskeyAssertion): ClientData | null {
   try {
-    const clientData = JSON.parse(new TextDecoder().decode(decodeBase64URL(clientDataJson)));
+    const clientData = JSON.parse(new TextDecoder().decode(decodeBase64URL(clientDataJSON)));
     return typeof clientData?.challenge === 'string' ? clientData : null;
   } catch {
     return null;
   }
 }
 
-// The algorithm comes from the stored passkey, never from the request.
 async function verifySignature(
   { publicKey, publicKeyAlgorithm }: StoredPasskey,
   signature: Bytes,
@@ -102,8 +77,6 @@ async function verifySignature(
   return false;
 }
 
-// Passkeys send an ECDSA signature as DER: a list of two numbers, each with its length. Web Crypto
-// wants the two numbers side by side, 32 bytes each.
 function readECDSASignature(signature: Bytes): Bytes | null {
   if (signature[0] !== DER_SEQUENCE || signature[1] !== signature.length - 2) return null;
   const first = readDERNumber(signature, 2);
@@ -120,7 +93,6 @@ function readDERNumber(bytes: Bytes, offset: number): { digits: Bytes; end: numb
   const length = bytes[offset + 1];
   if (bytes[offset] !== DER_INTEGER || !length) return null;
   const end = offset + 2 + length;
-  // DER puts a zero in front of numbers that start with a high bit.
   const start = bytes[offset + 2] === 0 ? offset + 3 : offset + 2;
   if (end > bytes.length || end - start > P256_NUMBER_LENGTH) return null;
   return { digits: bytes.slice(start, end), end };

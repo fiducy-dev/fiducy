@@ -1,8 +1,7 @@
 import type { Bytes } from '@fiducy/core';
 
 import { encodeBase64URL, encodeText, generateRandomBytes, hashBytes } from '../src/encoding.ts';
-import type { PasskeyAssertion } from '../src/passkeyAssertion.ts';
-import type { StoredPasskey } from '../src/types.ts';
+import type { PasskeyAssertion, StoredPasskey } from '../src/types.ts';
 
 export const WINDOW_ORIGIN = 'https://vault.fiducy.test';
 const USER_PRESENT_AND_VERIFIED = 0x05;
@@ -13,17 +12,16 @@ export interface AssertionChanges {
   type?: string;
   origin?: string;
   crossOrigin?: boolean;
-  relyingPartyId?: string;
+  relyingPartyID?: string;
   flags?: number;
 }
 
-// Signs as a real passkey does, with the parts a test wants to get wrong.
 export async function createTestPasskey(algorithm: Algorithm = 'ES256') {
   const keyPair = await generateKeyPair(algorithm);
   const publicKey = await crypto.subtle.exportKey('spki', keyPair.publicKey);
-  const credentialId = encodeBase64URL(generateRandomBytes(16));
+  const credentialID = encodeBase64URL(generateRandomBytes(16));
   const passkey: StoredPasskey = {
-    credentialId,
+    credentialID,
     userHandle: encodeBase64URL(generateRandomBytes(32)),
     publicKey: encodeBase64URL(new Uint8Array(publicKey)),
     publicKeyAlgorithm: algorithm === 'ES256' ? -7 : -257
@@ -41,9 +39,9 @@ export async function createTestPasskey(algorithm: Algorithm = 'ES256') {
         crossOrigin: changes.crossOrigin ?? false
       })
     );
-    const relyingPartyId = changes.relyingPartyId ?? new URL(WINDOW_ORIGIN).hostname;
+    const relyingPartyID = changes.relyingPartyID ?? new URL(WINDOW_ORIGIN).hostname;
     const authenticatorData = new Uint8Array([
-      ...(await hashBytes(encodeText(relyingPartyId))),
+      ...(await hashBytes(encodeText(relyingPartyID))),
       changes.flags ?? USER_PRESENT_AND_VERIFIED,
       ...[0, 0, 0, 0]
     ]);
@@ -53,8 +51,8 @@ export async function createTestPasskey(algorithm: Algorithm = 'ES256') {
     const signed = await crypto.subtle.sign(parameters, keyPair.privateKey, signedBytes);
     const signature = new Uint8Array(signed);
     return {
-      credentialId,
-      clientDataJson: encodeBase64URL(clientData),
+      credentialID,
+      clientDataJSON: encodeBase64URL(clientData),
       authenticatorData: encodeBase64URL(authenticatorData),
       signature: encodeBase64URL(algorithm === 'ES256' ? encodeDER(signature) : signature)
     };

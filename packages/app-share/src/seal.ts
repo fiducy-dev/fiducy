@@ -5,11 +5,10 @@ import { fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
 
 import { hashBytes } from './encoding.ts';
+import type { SealedBytes, SealingKeyPair } from './types.ts';
 
 export const KEY_PAIR_SEED_LENGTH = 32;
 
-// HPKE (RFC 9180): lock bytes to a public key so only the private key's holder can open them.
-// X-Wing is the hybrid key exchange: X25519 and ML-KEM-768 together, safe while either one holds.
 const hybridKeyExchange = new XWing();
 const cipherSuite = new CipherSuite({
   kem: hybridKeyExchange,
@@ -17,20 +16,7 @@ const cipherSuite = new CipherSuite({
   aead: new Aes256Gcm()
 });
 
-export interface SealingKeyPair {
-  // SHA-256 of the public key.
-  id: Bytes;
-  publicKey: Bytes;
-  privateKey: CryptoKey;
-}
-
-export interface SealedBytes {
-  encapsulatedKey: Bytes;
-  ciphertext: Bytes;
-}
-
 export async function createKeyPairFromSeed(seed: Bytes): Promise<SealingKeyPair> {
-  // The library keeps the array it's given, so hand it a copy the caller can't wipe.
   const pair = await hybridKeyExchange.generateKeyPairDerand(seed.slice());
   const publicKey = new Uint8Array(await hybridKeyExchange.serializePublicKey(pair.publicKey));
   return { id: await hashBytes(publicKey), publicKey, privateKey: pair.privateKey };
