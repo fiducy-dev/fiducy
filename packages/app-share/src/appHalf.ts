@@ -1,14 +1,10 @@
 import { fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
+import { openMessage, sealMessage } from '@fiducy/enclave-channel';
+import type { EnclaveKey, OpenFailure, SealingKeyPair } from '@fiducy/enclave-channel';
 
 import { decodeAppHalfContent, encodeAppHalfContent } from './appHalfContent.ts';
-import { areBytesEqual } from './encoding.ts';
-import { openSealedBytes, sealToPublicKey } from './seal.ts';
-import type { AppHalfContent, AppShareContext, EnclaveKey, OpenFailure } from './types.ts';
-import type { SealingKeyPair } from './types.ts';
-import { decodeVersionedBytes, encodeAssociatedData, encodeVersionedBytes } from './versioned.ts';
-
-const APP_HALF_LABEL = 'fiducy app half';
+import type { AppHalfContent, AppShareContext } from './types.ts';
 
 export async function sealAppHalf(
   enclaveKey: EnclaveKey,
@@ -16,11 +12,7 @@ export async function sealAppHalf(
   context: AppShareContext,
   requestID: string
 ): Promise<Bytes> {
-  const secret = encodeAppHalfContent(content);
-  const associatedData = encodeAssociatedData(APP_HALF_LABEL, enclaveKey.id, context, requestID);
-  const sealed = await sealToPublicKey(enclaveKey.publicKey, secret, associatedData);
-  secret.fill(0);
-  return encodeVersionedBytes([enclaveKey.id, sealed.encapsulatedKey, sealed.ciphertext]);
+  return sealMessage(enclaveKey, encodeAppHalfContent(content), bindAppHalf(context, requestID));
 }
 
 export async function openAppHalf(
@@ -29,17 +21,13 @@ export async function openAppHalf(
   context: AppShareContext,
   requestID: string
 ): Promise<Result<AppHalfContent, OpenFailure>> {
-  const decoded = decodeVersionedBytes(appHalf);
-  if (!decoded.ok) return decoded;
-  const [keyID, encapsulatedKey, ciphertext, ...extra] = decoded.value;
-  if (!keyID || !encapsulatedKey || !ciphertext || extra.length > 0) return fail('malformed');
-  if (!areBytesEqual(keyID, enclaveKeyPair.id)) return fail('unknown_key');
-
-  const associatedData = encodeAssociatedData(APP_HALF_LABEL, keyID, context, requestID);
-  const sealed = { encapsulatedKey, ciphertext };
-  const opened = await openSealedBytes(enclaveKeyPair.privateKey, sealed, associatedData);
+  const opened = await openMessage(enclaveKeyPair, appHalf, bindAppHalf(context, requestID));
   if (!opened.ok) return opened;
   const content = decodeAppHalfContent(opened.value);
   opened.value.fill(0);
   return content ? succeed(content) : fail('malformed');
+}
+
+function bindAppHalf({ appID, userID, recordID }: AppShareContext, requestID: string) {
+  return { label: 'fiducy app half', ids: [appID, userID, recordID, requestID] };
 }

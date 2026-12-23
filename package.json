@@ -6,7 +6,7 @@
   "scripts": {
     "test": "bun test",
     "lint": "biome check .",
-    "typecheck": "for project in packages/core packages/providers packages/testing packages/widget packages/sdk packages/farm packages/assistant-ui packages/cli packages/app-share packages/fiducy-share packages/user-share apps/gateway apps/control-plane apps/demo apps/site; do bunx tsc --noEmit -p $project || exit 1; done",
+    "typecheck": "for project in packages/core packages/providers packages/testing packages/widget packages/sdk packages/farm packages/assistant-ui packages/cli packages/enclave-channel packages/app-share packages/fiducy-share packages/enclave-service packages/user-share apps/gateway apps/control-plane apps/demo apps/site; do bunx tsc --noEmit -p $project || exit 1; done",
     "build": "bun run --filter './packages/*' build",
     "check:packages": "for package in packages/core packages/providers packages/widget packages/sdk packages/farm packages/assistant-ui; do publint $package --strict && attw --pack $package --profile esm-only || exit 1; done && publint packages/cli --strict",
     "prototype": "bun apps/gateway/scripts/prototype.ts",

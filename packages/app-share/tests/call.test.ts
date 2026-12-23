@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect } from 'bun:test';
 import { it, setSystemTime } from 'bun:test';
 
+import { createKeyPairFromSeed, encodeFields, encodeText } from '@fiducy/enclave-channel';
+
 import { verifyGatewayWithRoot } from '../../core/src/attestation/gateway.ts';
 import { TEST_ROOT_FINGERPRINT } from '../../core/tests/attestation/buildDocument.ts';
 import { acceptHandle, createEnclaveKeySource, createProviderFetch } from '../src';
@@ -9,8 +11,7 @@ import { sendAppHalfWithoutPrompt } from '../src';
 import type { AppKeyring } from '../src';
 import { sealAppHalf } from '../src/appHalf.ts';
 import { decodeAppHalfContent, encodeAppHalfContent } from '../src/appHalfContent.ts';
-import { createKeyPairFromSeed, openAppHalf } from '../src/enclave.ts';
-import { encodeFields, encodeText } from '../src/encoding.ts';
+import { openAppHalf } from '../src/enclave.ts';
 import { TEST_PCR0, TEST_PCR16, createRequestID, randomBytes } from './testEnclave.ts';
 import { startTestEnclave } from './testEnclave.ts';
 

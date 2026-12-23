@@ -1,14 +1,12 @@
-import { GATEWAY_ERROR_HEADER } from '@fiducy/core';
 import type { Bytes } from '@fiducy/core';
+import { REQUEST_ID_HEADER, postSealed } from '@fiducy/enclave-channel';
+import type { EnclaveKey, ProviderCall } from '@fiducy/enclave-channel';
 
 import { sealAppHalf } from './appHalf.ts';
 import { openStoredShare } from './storedShare.ts';
-import type { AppHalfInput, AppKeyring, AppUser, CallRules } from './types.ts';
-import type { EnclaveKeySource, ProviderCall, ProviderFetch } from './types.ts';
+import type { AppHalfInput, ProviderFetch } from './types.ts';
 
 export const APP_HALF_ROUTE = '/app-half';
-export const REQUEST_ID_HEADER = 'x-fiducy-request-id';
-export const UNKNOWN_ENCLAVE_KEY_ERROR = 'unknown-enclave-key';
 
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{22,64}$/;
 const APP_SECRET_HEADERS = ['authorization', 'x-api-key', 'x-goog-api-key'];
@@ -48,43 +46,29 @@ async function sendAppHalf(
   call: ProviderCall | null,
   signal?: AbortSignal
 ): Promise<Response> {
-  const first = await sealAndSend(input, call, signal);
-  if (first.response.headers.get(GATEWAY_ERROR_HEADER) !== UNKNOWN_ENCLAVE_KEY_ERROR) {
-    return first.response;
-  }
-  await first.response.body?.cancel();
-  await input.enclaveKeys.forget(first.enclaveKeyID);
-  return (await sealAndSend(input, call, signal)).response;
+  const { gatewayURL, enclaveKeys, appSecret, requestID } = input;
+  return postSealed({
+    gatewayURL,
+    enclaveKeys,
+    route: APP_HALF_ROUTE,
+    headers: { authorization: `Bearer ${appSecret}`, [REQUEST_ID_HEADER]: requestID },
+    signal,
+    seal: (enclaveKey) => sealWithAppShare(input, call, enclaveKey)
+  });
 }
 
-async function sealAndSend(
-  input: AppHalfInput,
+async function sealWithAppShare(
+  { keyring, storedShare, user, rules, requestID }: AppHalfInput,
   call: ProviderCall | null,
-  signal?: AbortSignal
-): Promise<{ response: Response; enclaveKeyID: Bytes }> {
-  const { user, requestID, rules } = input;
-  const enclaveKey = await input.enclaveKeys.read();
-  if (!enclaveKey.ok) throw new Error(enclaveKey.error);
-  const opened = await openStoredShare(input.keyring, input.storedShare, user);
+  enclaveKey: EnclaveKey
+): Promise<Bytes> {
+  const opened = await openStoredShare(keyring, storedShare, user);
   if (!opened.ok) throw new Error(`The stored app share could not be opened: ${opened.error}`);
-
   const { recordID, appShare } = opened.value;
   const content = { appShare, rules, call };
-  const appHalf = await sealAppHalf(enclaveKey.value, content, { ...user, recordID }, requestID);
+  const appHalf = await sealAppHalf(enclaveKey, content, { ...user, recordID }, requestID);
   appShare.fill(0);
-
-  const response = await fetch(new URL(APP_HALF_ROUTE, input.gatewayURL), {
-    method: 'POST',
-    headers: {
-      authorization: `Bearer ${input.appSecret}`,
-      'content-type': 'application/octet-stream',
-      [REQUEST_ID_HEADER]: requestID
-    },
-    body: appHalf,
-    signal,
-    redirect: 'error'
-  });
-  return { response, enclaveKeyID: enclaveKey.value.id };
+  return appHalf;
 }
 
 function forbidRetry({ body, status, statusText, headers }: Response): Response {

@@ -1,6 +1,7 @@
 import type { Bytes } from '@fiducy/core';
 
 const LENGTH_PREFIX = 4;
+const BASE64URL_PATTERN = /^[A-Za-z0-9_-]*$/;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder();
@@ -47,12 +48,35 @@ export function decodeFields(encoded: Bytes): Bytes[] | null {
 }
 
 export function encodeBase64URL(bytes: Bytes): string {
-  return Buffer.from(bytes).toString('base64url');
+  const base64 = btoa(Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''));
+  return base64.replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
 }
 
 export function decodeBase64URL(text: string): Bytes | null {
-  const bytes = new Uint8Array(Buffer.from(text, 'base64url'));
-  return encodeBase64URL(bytes) === text ? bytes : null;
+  if (!BASE64URL_PATTERN.test(text)) return null;
+  try {
+    const characters = atob(text.replaceAll('-', '+').replaceAll('_', '/'));
+    const bytes = Uint8Array.from(characters, (character) => character.charCodeAt(0));
+    return encodeBase64URL(bytes) === text ? bytes : null;
+  } catch {
+    return null;
+  }
+}
+
+export function encodeJSON(value: unknown): Bytes {
+  return encodeText(JSON.stringify(value));
+}
+
+export function decodeJSON(bytes: Bytes): unknown {
+  try {
+    return JSON.parse(decodeText(bytes));
+  } catch {
+    return null;
+  }
+}
+
+export function generateRandomBytes(length: number): Bytes {
+  return crypto.getRandomValues(new Uint8Array(length));
 }
 
 export async function hashBytes(bytes: Bytes): Promise<Bytes> {

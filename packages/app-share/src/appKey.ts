@@ -1,8 +1,12 @@
 import type { Bytes } from '@fiducy/core';
+import {
+  KEY_PAIR_SEED_LENGTH,
+  areBytesEqual,
+  createKeyPairFromSeed
+} from '@fiducy/enclave-channel';
+import { decodeBase64URL, encodeBase64URL, encodeText } from '@fiducy/enclave-channel';
 
-import { areBytesEqual, decodeBase64URL, encodeBase64URL, encodeText } from './encoding.ts';
-import { KEY_PAIR_SEED_LENGTH, createKeyPairFromSeed } from './seal.ts';
-import type { AppKey, AppKeyring, SealingKeyPair } from './types.ts';
+import type { AppKey, AppKeyring } from './types.ts';
 
 const SHARE_SECRET_LENGTH = 32;
 const SHARE_SECRET_PREFIX = 'fiducy_share_secret_';

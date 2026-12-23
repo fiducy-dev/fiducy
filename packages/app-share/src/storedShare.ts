@@ -1,13 +1,14 @@
 import { fail, succeed } from '@fiducy/core';
-import type { Bytes, Result } from '@fiducy/core';
+import type { Result } from '@fiducy/core';
+import { decodeText, decodeVersionedText, encodeAssociatedData } from '@fiducy/enclave-channel';
+import { encodeText, encodeVersionedText } from '@fiducy/enclave-channel';
+import type { OpenFailure } from '@fiducy/enclave-channel';
 
 import { findAppKey } from './appKey.ts';
-import { decodeText, encodeText } from './encoding.ts';
 import { openHandle } from './handle.ts';
 import { APP_SHARE_LENGTH, NONCE_LENGTH } from './types.ts';
-import type { AcceptedHandle, AppKeyring, AppShareContext, AppUser } from './types.ts';
-import type { OpenFailure, OpenedAppShare } from './types.ts';
-import { decodeVersionedText, encodeAssociatedData, encodeVersionedText } from './versioned.ts';
+import type { AcceptedHandle, AppKeyring, AppUser } from './types.ts';
+import type { OpenedAppShare } from './types.ts';
 
 const STORED_SHARE_PREFIX = 'fiducy_stored_';
 const STORED_SHARE_LABEL = 'fiducy stored app share';
@@ -39,7 +40,11 @@ export async function openStoredShare(
   if (!appKey) return fail('unknown_key');
 
   const recordID = decodeText(encodedRecordID);
-  const additionalData = encodeAssociatedData(STORED_SHARE_LABEL, keyID, { ...user, recordID });
+  const additionalData = encodeAssociatedData(STORED_SHARE_LABEL, keyID, [
+    user.appID,
+    user.userID,
+    recordID
+  ]);
   try {
     const algorithm = { name: 'AES-GCM', iv: nonce, additionalData };
     const appShare = await crypto.subtle.decrypt(algorithm, appKey.storageKey, ciphertext);
@@ -66,10 +71,11 @@ async function storeAppShare(
   user: AppUser
 ): Promise<AcceptedHandle> {
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE_LENGTH));
-  const additionalData = encodeAssociatedData(STORED_SHARE_LABEL, current.id, {
-    ...user,
+  const additionalData = encodeAssociatedData(STORED_SHARE_LABEL, current.id, [
+    user.appID,
+    user.userID,
     recordID
-  });
+  ]);
   const algorithm = { name: 'AES-GCM', iv: nonce, additionalData };
   const ciphertext = await crypto.subtle.encrypt(algorithm, current.storageKey, appShare);
   appShare.fill(0);

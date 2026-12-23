@@ -1,14 +1,14 @@
 import { decryptSecret, encryptSecret, generateDataKey } from '@fiducy/core';
 import type { Bytes } from '@fiducy/core';
 
+import { REQUEST_ID_HEADER, UNKNOWN_ENCLAVE_KEY_ERROR } from '@fiducy/enclave-channel';
+import { createKeyPairFromSeed, hashEnclaveKeyForAttestation } from '@fiducy/enclave-channel';
+import { decodeBase64URL, encodeBase64URL, encodeText } from '@fiducy/enclave-channel';
+import type { ProviderCall, SealingKeyPair } from '@fiducy/enclave-channel';
 import { TEST_PCR0, buildDocument } from '../../core/tests/attestation/buildDocument.ts';
 import { buildPayload } from '../../core/tests/attestation/buildDocument.ts';
-import { APP_HALF_ROUTE, REQUEST_ID_HEADER, UNKNOWN_ENCLAVE_KEY_ERROR } from '../src/enclave.ts';
-import { createKeyPairFromSeed, hashEnclaveKeyForAttestation } from '../src/enclave.ts';
-import { openAppHalf, sealHandle } from '../src/enclave.ts';
-import type { AppHalfContent, AppShareContext, ProviderCall } from '../src/enclave.ts';
-import type { SealingKeyPair } from '../src/enclave.ts';
-import { decodeBase64URL, encodeBase64URL, encodeText } from '../src/encoding.ts';
+import { APP_HALF_ROUTE, openAppHalf, sealHandle } from '../src/enclave.ts';
+import type { AppHalfContent, AppShareContext } from '../src/enclave.ts';
 
 export { TEST_PCR0 };
 export const TEST_PCR16 = '11'.repeat(48);

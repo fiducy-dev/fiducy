@@ -1,0 +1,23 @@
+export { connectKey, createRequestID, requestTicket, sendUserHalf } from './client.ts';
+export { ENCLAVE_KEY_ROUTE, createEnclaveKeySource } from './enclaveKey.ts';
+export { hashEnclaveKeyForAttestation } from './enclaveKey.ts';
+export { areBytesEqual, decodeBase64URL, decodeFields, decodeJSON } from './encoding.ts';
+export { decodeText, encodeBase64URL, encodeFields, encodeJSON } from './encoding.ts';
+export { encodeText, generateRandomBytes, hashBytes } from './encoding.ts';
+export { CONNECT_ROUTE, RECORD_ID_HEADER, SESSION_ID_HEADER, TICKET_ROUTE } from './messages.ts';
+export { USER_HALF_ROUTE, bindToRequest, bindToSession } from './messages.ts';
+export { decodeConnectRequest, decodeTicketRequest, decodeUserHalf } from './messages.ts';
+export { encodeConnectedKey, encodeIssuedTicket } from './messages.ts';
+export { REQUEST_ID_HEADER, UNKNOWN_ENCLAVE_KEY_ERROR, postSealed } from './postSealed.ts';
+export { decodeProviderCall, encodeProviderCall, isListOf } from './providerCall.ts';
+export { isObject, isText } from './providerCall.ts';
+export { KEY_PAIR_SEED_LENGTH, createKeyPairFromSeed } from './seal.ts';
+export { openSealedBytes, sealToPublicKey } from './seal.ts';
+export { isSealedTo, openMessage, sealMessage } from './sealedMessage.ts';
+export { SHARE_LENGTH } from './types.ts';
+export { decodeVersionedText, encodeAssociatedData, encodeVersionedText } from './versioned.ts';
+
+export type { ConnectSession, ConnectedKey, EnclaveConnection, EnclaveKey } from './types.ts';
+export type { DecodeFailure, EnclaveKeySource, EnclaveKeySourceInput } from './types.ts';
+export type { IssuedTicket, OpenFailure, ProviderCall, SealingKeyPair } from './types.ts';
+export type { SealedMessageBinding, UserHalfContent } from './types.ts';

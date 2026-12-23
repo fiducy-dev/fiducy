@@ -266,8 +266,7 @@
       "version": "0.0.0",
       "dependencies": {
         "@fiducy/core": "workspace:*",
-        "@hpke/core": "1.10.1",
-        "@hpke/hybridkem-x-wing": "0.7.1",
+        "@fiducy/enclave-channel": "workspace:*",
       },
     },
     "packages/assistant-ui": {
@@ -307,6 +306,30 @@
     "packages/core": {
       "name": "@fiducy/core",
       "version": "0.3.0-beta.8",
+    },
+    "packages/enclave-channel": {
+      "name": "@fiducy/enclave-channel",
+      "version": "0.0.0",
+      "dependencies": {
+        "@fiducy/core": "workspace:*",
+        "@hpke/core": "1.10.1",
+        "@hpke/hybridkem-x-wing": "0.7.1",
+      },
+    },
+    "packages/enclave-service": {
+      "name": "@fiducy/enclave-service",
+      "version": "0.0.0",
+      "dependencies": {
+        "@fiducy/app-share": "workspace:*",
+        "@fiducy/core": "workspace:*",
+        "@fiducy/enclave-channel": "workspace:*",
+        "@fiducy/fiducy-share": "workspace:*",
+        "@fiducy/providers": "workspace:*",
+      },
+      "devDependencies": {
+        "@fiducy/testing": "workspace:*",
+        "playwright": "1.56.1",
+      },
     },
     "packages/farm": {
       "name": "@fiducy/farm",
@@ -799,6 +822,10 @@
     "@fiducy/core": ["@fiducy/core@workspace:packages/core"],
 
     "@fiducy/demo": ["@fiducy/demo@workspace:apps/demo"],
+
+    "@fiducy/enclave-channel": ["@fiducy/enclave-channel@workspace:packages/enclave-channel"],
+
+    "@fiducy/enclave-service": ["@fiducy/enclave-service@workspace:packages/enclave-service"],
 
     "@fiducy/example-express": ["@fiducy/example-express@workspace:examples/express"],
 

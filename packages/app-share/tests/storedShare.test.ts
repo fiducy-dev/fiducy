@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'bun:test';
 
+import { decodeBase64URL } from '@fiducy/enclave-channel';
 import { acceptHandle, exportAppPublicKey, generateShareSecret, loadAppKeyring } from '../src';
 import { rotateStoredShare } from '../src';
 import type { AppKeyring } from '../src';
 import { sealHandle } from '../src/enclave.ts';
-import { decodeBase64URL } from '../src/encoding.ts';
 import { openStoredShare } from '../src/storedShare.ts';
 import { randomBytes } from './testEnclave.ts';
 
