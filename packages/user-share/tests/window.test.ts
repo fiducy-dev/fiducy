@@ -7,10 +7,12 @@ import type {} from './windowPage.ts';
 
 const PASSKEY_DEVICE = { hasPrf: true, isUserVerified: true };
 
+const BROWSER_START_MILLISECONDS = 30_000;
+
 let browser: Browser;
 beforeAll(async () => {
   browser = await launchBrowser();
-});
+}, BROWSER_START_MILLISECONDS);
 afterAll(async () => {
   await browser.close();
 });

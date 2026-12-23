@@ -1,11 +1,10 @@
 import { DecryptCommand, EncryptCommand } from '@aws-sdk/client-kms';
-import type { KMSClient } from '@aws-sdk/client-kms';
 
 import { createLocalKeyWrapper, fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
 
 import { decodeBase64URL, encodeBase64URL } from './encoding.ts';
-import type { RecordContext, ShareWrapper, UnwrapShareFailure } from './types.ts';
+import type { KMSSender, RecordContext, ShareWrapper, UnwrapShareFailure } from './types.ts';
 
 const REFUSED_ERRORS = [
   'AccessDeniedException',
@@ -15,10 +14,7 @@ const REFUSED_ERRORS = [
 ];
 const TAMPERED_ERRORS = ['InvalidCiphertextException', 'IncorrectKeyException'];
 
-export function createKMSShareWrapper(
-  client: Pick<KMSClient, 'send'>,
-  keyARN: string
-): ShareWrapper {
+export function createKMSShareWrapper(client: KMSSender, keyARN: string): ShareWrapper {
   return {
     wrap: async (context, fiducyShare) => {
       const command = new EncryptCommand({

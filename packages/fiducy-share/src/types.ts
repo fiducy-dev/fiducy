@@ -1,3 +1,6 @@
+import type { DecryptCommand, DecryptCommandOutput, EncryptCommand } from '@aws-sdk/client-kms';
+import type { EncryptCommandOutput, KMSClientConfig } from '@aws-sdk/client-kms';
+
 import type { Bytes, Result } from '@fiducy/core';
 
 export const RECORD_FORMAT_VERSION = 1;
@@ -153,3 +156,27 @@ export interface UnlockedItems {
 }
 
 export type UnlockFailure = AssertionFailure | 'unknown_challenge' | 'unknown_method' | 'no_record';
+
+export interface KMSSender {
+  send(command: DecryptCommand): Promise<DecryptCommandOutput>;
+  send(command: EncryptCommand): Promise<EncryptCommandOutput>;
+}
+
+export interface AttestedKMSOptions
+  extends Pick<KMSClientConfig, 'credentials' | 'endpoint' | 'region'> {
+  attest: (publicKey: Bytes) => Promise<Bytes>;
+  certificateAuthority?: string;
+}
+
+export interface ASN1Element {
+  tag: number;
+  content: Bytes;
+  children: ASN1Element[];
+  end: number;
+}
+
+export interface RecipientEnvelope {
+  encryptedKey: Bytes;
+  initializationVector: Bytes;
+  ciphertext: Bytes;
+}

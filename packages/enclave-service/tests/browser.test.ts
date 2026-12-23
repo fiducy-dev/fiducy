@@ -9,6 +9,8 @@ import { API_KEY, createPrompt, startTestService } from './testService.ts';
 
 const PAGE = '<!doctype html><script type="module" src="/page.js"></script>';
 
+const BROWSER_START_MILLISECONDS = 30_000;
+
 let service: Awaited<ReturnType<typeof startTestService>>;
 let browser: Browser;
 let page: Page;
@@ -34,7 +36,7 @@ beforeAll(async () => {
   page = await browser.newPage();
   await page.goto(`http://localhost:${pageServer.port}`);
   await page.waitForFunction(() => 'createRequestID' in window);
-});
+}, BROWSER_START_MILLISECONDS);
 afterAll(async () => {
   await browser.close();
   await pageServer.stop(true);

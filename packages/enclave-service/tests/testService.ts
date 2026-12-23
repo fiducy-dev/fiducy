@@ -33,7 +33,7 @@ interface CallOptions {
   promptFrom?: 'app' | 'page';
 }
 
-export async function startTestService(matchMilliseconds = 300) {
+export async function startTestService(matchMilliseconds = 1000) {
   const provider = startMockProvider();
   const usage: CallUsage[] = [];
   const receivedMessages: string[] = [];

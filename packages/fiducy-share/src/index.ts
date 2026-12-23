@@ -1,3 +1,4 @@
+export { createAttestedKMSClient } from './attestedKMS.ts';
 export { createDynamoItemStore, createMemoryItemStore } from './itemStore.ts';
 export { deleteRecord, finishRecord, openRecord, startRecord } from './records.ts';
 export { createCachingShareWrapper } from './shareCache.ts';
@@ -5,6 +6,7 @@ export { createKMSShareWrapper, createLocalShareWrapper } from './shareWrapper.t
 export { createUnlockChallenge, unlock } from './unlock.ts';
 export { addUnlockMethod, listUnlockMethods, removeUnlockMethod } from './unlockMethods.ts';
 
+export type { AttestedKMSOptions, KMSSender } from './types.ts';
 export type { ChangeMethodFailure, FinishRecordFailure, FinishRecordInput } from './types.ts';
 export type { ItemStore, MethodSummary, NewUnlockMethod } from './types.ts';
 export type { OpenRecordFailure, OpenedRecord, PasskeyAssertion, RecordContext } from './types.ts';
