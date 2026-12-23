@@ -3,7 +3,8 @@ import { GATEWAY_ERROR_HEADER } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
 import { CONNECT_ROUTE, ENCLAVE_KEY_ROUTE, RECORD_ID_HEADER } from '@fiducy/enclave-channel';
 import { REQUEST_ID_HEADER, SESSION_ID_HEADER, TICKET_ROUTE } from '@fiducy/enclave-channel';
-import { USER_HALF_ROUTE, encodeBase64URL } from '@fiducy/enclave-channel';
+import { SESSIONS_ROUTE, SESSION_ROUTE, USER_HALF_ROUTE } from '@fiducy/enclave-channel';
+import { VAULT_ROUTES, encodeBase64URL } from '@fiducy/enclave-channel';
 
 import { answerCall } from './call.ts';
 import { connectKey, giveTicket } from './connect.ts';
@@ -12,12 +13,15 @@ import { acceptAppHalf, acceptUserHalf, readAppSecret } from './halves.ts';
 import { createHalfMatcher } from './matcher.ts';
 import { revokeTicket } from './ticket.ts';
 import type { EnclaveDependencies, FailureCode, HalfMatcher } from './types.ts';
+import { answerWindowRoute } from './windowRoutes.ts';
 
 const MATCH_MILLISECONDS = 30_000;
 const MAXIMUM_MESSAGE_BYTES = 32 * 1024 * 1024;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{22,64}$/;
 const TICKET_ID_ROUTE_PATTERN = /^\/tickets\/([A-Za-z0-9_-]{22})$/;
-const BROWSER_ROUTES = [ENCLAVE_KEY_ROUTE, CONNECT_ROUTE, TICKET_ROUTE, USER_HALF_ROUTE];
+const SEALED_ROUTES = [CONNECT_ROUTE, TICKET_ROUTE, USER_HALF_ROUTE];
+const WINDOW_ROUTES: string[] = [SESSION_ROUTE, ...Object.values(VAULT_ROUTES)];
+const BROWSER_ROUTES = [ENCLAVE_KEY_ROUTE, ...SEALED_ROUTES, ...WINDOW_ROUTES];
 const BROWSER_HEADERS = ['content-type', REQUEST_ID_HEADER, SESSION_ID_HEADER, RECORD_ID_HEADER];
 
 export function createEnclaveService(
@@ -48,12 +52,16 @@ async function routeRequest(
   }
   const ticketID = TICKET_ID_ROUTE_PATTERN.exec(pathname)?.[1];
   if (request.method === 'DELETE' && ticketID) return revoke(dependencies, request, ticketID);
-  const isMessageRoute = [...BROWSER_ROUTES, APP_HALF_ROUTE].includes(pathname);
+  const isWindowRoute = [SESSIONS_ROUTE, ...WINDOW_ROUTES].includes(pathname);
+  const isMessageRoute = isWindowRoute || [...SEALED_ROUTES, APP_HALF_ROUTE].includes(pathname);
   if (request.method !== 'POST' || !isMessageRoute) return null;
 
   const message = await readMessage(request);
   if (!message) return refuse('malformed');
   const sessionID = request.headers.get(SESSION_ID_HEADER) ?? '';
+  if (isWindowRoute) {
+    return answerWindowRoute(dependencies, request, pathname, sessionID, message);
+  }
   if (pathname === CONNECT_ROUTE) {
     return respondWithBytes(await connectKey(dependencies, sessionID, message));
   }

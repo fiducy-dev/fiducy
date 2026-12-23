@@ -5,6 +5,7 @@ export { areBytesEqual, decodeBase64URL, decodeFields, decodeJSON } from './enco
 export { decodeText, encodeBase64URL, encodeFields, encodeJSON } from './encoding.ts';
 export { encodeText, generateRandomBytes, hashBytes } from './encoding.ts';
 export { CONNECT_ROUTE, RECORD_ID_HEADER, SESSION_ID_HEADER, TICKET_ROUTE } from './messages.ts';
+export { SESSIONS_ROUTE, SESSION_ROUTE, VAULT_ROUTES } from './messages.ts';
 export { USER_HALF_ROUTE, bindToRequest, bindToSession } from './messages.ts';
 export { decodeConnectRequest, decodeTicketRequest, decodeUserHalf } from './messages.ts';
 export { encodeConnectedKey, encodeIssuedTicket } from './messages.ts';
@@ -20,4 +21,4 @@ export { decodeVersionedText, encodeAssociatedData, encodeVersionedText } from '
 export type { ConnectSession, ConnectedKey, EnclaveConnection, EnclaveKey } from './types.ts';
 export type { DecodeFailure, EnclaveKeySource, EnclaveKeySourceInput } from './types.ts';
 export type { IssuedTicket, OpenFailure, ProviderCall, SealingKeyPair } from './types.ts';
-export type { SealedMessageBinding, UserHalfContent } from './types.ts';
+export type { SealedMessageBinding, UserHalfContent, WindowSession } from './types.ts';

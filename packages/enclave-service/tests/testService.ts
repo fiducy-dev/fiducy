@@ -15,13 +15,14 @@ import { startMockProvider } from '@fiducy/testing';
 import { verifyGatewayWithRoot } from '../../core/src/attestation/gateway.ts';
 import { TEST_PCR0, TEST_ROOT_FINGERPRINT } from '../../core/tests/attestation/buildDocument.ts';
 import { buildDocument, buildPayload } from '../../core/tests/attestation/buildDocument.ts';
-import { createEnclaveService, createSession, createTicketKeySource } from '../src';
+import { createEnclaveService, createTicketKeySource } from '../src';
 import type { CallUsage } from '../src';
 
 export const API_KEY = 'sk-proj-a81fQ7mXv2Lr9Tn4Wd6Hc3Bk8Pz1Ys5Ue0Ji7Ga2Rf9c2e';
 export const APP_SECRET = 'app-secret-sent-to-fiducy';
 export const OTHER_APP_SECRET = 'another-app-secret';
 export const USER = { appID: 'app_1', userID: 'user_1' };
+const PAGE_ORIGIN = 'https://app.example';
 const TEST_PCR16 = '11'.repeat(48);
 const APPS: Record<string, string> = { [APP_SECRET]: 'app_1', [OTHER_APP_SECRET]: 'app_2' };
 
@@ -35,6 +36,7 @@ interface CallOptions {
 
 export async function startTestService(matchMilliseconds = 1000) {
   const provider = startMockProvider();
+  const allowedOrigins = [PAGE_ORIGIN];
   const usage: CallUsage[] = [];
   const receivedMessages: string[] = [];
   const items = createMemoryItemStore();
@@ -56,7 +58,11 @@ export async function startTestService(matchMilliseconds = 1000) {
       enclaveKeyPair,
       providerRegistry: registry,
       authenticateApp: async (appSecret) => APPS[appSecret] ?? null,
-      readAppPublicKey: async () => decodeBase64URL(exportAppPublicKey(keyring)),
+      readApp: async () => ({
+        name: 'Example app',
+        publicKey: decodeBase64URL(exportAppPublicKey(keyring)) ?? new Uint8Array(),
+        allowedOrigins
+      }),
       recordUsage: async (call) => {
         usage.push(call);
       },
@@ -71,7 +77,8 @@ export async function startTestService(matchMilliseconds = 1000) {
       if (url.pathname === '/attestation') return attest(url.searchParams.get('nonce') ?? '');
       if (request.method === 'POST') {
         const bytes = await request.clone().arrayBuffer();
-        receivedMessages.push(Buffer.from(bytes).toString('latin1'));
+        if (url.pathname !== '/sessions')
+          receivedMessages.push(Buffer.from(bytes).toString('latin1'));
       }
       return (await service(request)) ?? new Response('Not found', { status: 404 });
     }
@@ -96,8 +103,18 @@ export async function startTestService(matchMilliseconds = 1000) {
     })
   };
 
+  function requestSession(input: object, appSecret = APP_SECRET) {
+    return fetch(`${gatewayURL}/sessions`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${appSecret}` },
+      body: JSON.stringify({ pageOrigin: PAGE_ORIGIN, ...input })
+    });
+  }
+
   async function startSession(recordID: string | null = null): Promise<ConnectSession> {
-    return { ...USER, sessionID: await createSession(items, { ...USER, recordID }) };
+    const response = await requestSession({ userID: USER.userID, recordID });
+    const { data } = await response.json();
+    return { ...USER, sessionID: data.sessionID };
   }
 
   async function finish(recordID: string) {
@@ -158,6 +175,7 @@ export async function startTestService(matchMilliseconds = 1000) {
   }
 
   return {
+    allowedOrigins,
     acceptHandle: (handle: string) => acceptHandle(keyring, handle, USER),
     call,
     connect,
@@ -170,7 +188,9 @@ export async function startTestService(matchMilliseconds = 1000) {
       rootFingerprint: TEST_ROOT_FINGERPRINT
     },
     createAppInput,
+    keyring,
     provider,
+    requestSession,
     receivedMessages,
     restart: async () => {
       enclaveKeyPair = await createKeyPairFromSeed(generateRandomBytes(32));

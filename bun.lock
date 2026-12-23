@@ -437,6 +437,20 @@
         "@fiducy/core": "0.3.0-beta.8",
       },
     },
+    "packages/window": {
+      "name": "@fiducy/window",
+      "version": "0.0.0",
+      "dependencies": {
+        "@fiducy/core": "workspace:*",
+        "@fiducy/enclave-channel": "workspace:*",
+        "@fiducy/user-share": "workspace:*",
+      },
+      "devDependencies": {
+        "@fiducy/app-share": "workspace:*",
+        "@fiducy/enclave-service": "workspace:*",
+        "playwright": "1.56.1",
+      },
+    },
   },
   "overrides": {
     "better-auth": "1.7.16",
@@ -859,6 +873,8 @@
     "@fiducy/user-share": ["@fiducy/user-share@workspace:packages/user-share"],
 
     "@fiducy/widget": ["@fiducy/widget@workspace:packages/widget"],
+
+    "@fiducy/window": ["@fiducy/window@workspace:packages/window"],
 
     "@floating-ui/core": ["@floating-ui/core@1.8.0", "", { "dependencies": { "@floating-ui/utils": "^0.2.12" } }, "sha512-0CIZ5itps/8x7BG8dEIhs53BvCUH2PCoogtakwRTut+Arm58sJooJ0AuZhLw2HJYIR5cMLNPBSS728sPho2khQ=="],
 

@@ -3,7 +3,7 @@ import { it, setSystemTime } from 'bun:test';
 
 import { createProviderFetch, sendAppHalfWithoutPrompt } from '@fiducy/app-share';
 import { connectKey, createRequestID, encodeBase64URL } from '@fiducy/enclave-channel';
-import { requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
+import { VAULT_ROUTES, requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
 import { deleteRecord } from '@fiducy/fiducy-share';
 
 import { API_KEY, APP_SECRET, OTHER_APP_SECRET, USER, createPrompt } from './testService.ts';
@@ -322,5 +322,56 @@ describe('connecting and unlocking', () => {
     setSystemTime(Date.now() + 16 * 60 * 1000);
     const expired = await connectKey(service.connection, session, 'openai', API_KEY);
     expect(expired).toEqual({ ok: false, error: 'session-not-found' });
+  });
+});
+
+describe('the routes of the window', () => {
+  function post(route: string, sessionID: string, input: object) {
+    return fetch(`${service.connection.gatewayURL}${route}`, {
+      method: 'POST',
+      headers: { 'x-fiducy-session-id': sessionID },
+      body: JSON.stringify(input)
+    });
+  }
+
+  it('starts a session only for a known app and a page on its list', async () => {
+    const { userID } = USER;
+    const answers = await Promise.all([
+      service.requestSession({ userID }),
+      service.requestSession({ userID }, 'wrong'),
+      service.requestSession({ userID, pageOrigin: 'https://evil.example' }),
+      service.requestSession({ userID: '' })
+    ]);
+    const codes = [null, 'app-not-recognized', 'origin-not-allowed', 'malformed'];
+    expect(answers.map(readCode)).toEqual(codes);
+  });
+
+  it('answers nothing without a session', async () => {
+    for (const route of ['/session', ...Object.values(VAULT_ROUTES)]) {
+      expect(readCode(await post(route, 'wrong', {}))).toBe('session-not-found');
+    }
+  });
+
+  it('gives a session no other record than its own', async () => {
+    const [first, second] = [await service.connect(), await service.connect()];
+    const { sessionID } = await service.startSession(first.recordID);
+    const proof = { kind: 'secret', proof: 'code' };
+    const other = await post(VAULT_ROUTES.unlock, sessionID, { recordID: second.recordID, proof });
+    expect(readCode(other)).toBe('malformed');
+    const own = await post(VAULT_ROUTES.unlock, sessionID, { recordID: first.recordID, proof });
+    expect((await own.json()).data.ok).toBe(true);
+  });
+
+  it('refuses input with the wrong shape', async () => {
+    const { sessionID } = await service.startSession((await service.connect()).recordID);
+    const inputs: Array<[string, object]> = [
+      [VAULT_ROUTES.unlock, { recordID: null, proof: { kind: 'secret', proof: 5 } }],
+      [VAULT_ROUTES.unlock, { recordID: null, proof: { kind: 'passkey', assertion: {} } }],
+      [VAULT_ROUTES.finish, { wrappedUserShare: 'a', firstMethods: [{ kind: 'other' }] }],
+      [VAULT_ROUTES.methods, { manageToken: 'a', newMethod: { kind: 'device' } }]
+    ];
+    for (const [route, input] of inputs) {
+      expect(readCode(await post(route, sessionID, input))).toBe('malformed');
+    }
   });
 });

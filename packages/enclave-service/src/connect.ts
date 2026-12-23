@@ -16,7 +16,7 @@ export async function connectKey(
   sessionID: string,
   message: Bytes
 ): Promise<Result<Bytes, FailureCode>> {
-  const { vault, enclaveKeyPair, providerRegistry, readAppPublicKey } = dependencies;
+  const { vault, enclaveKeyPair, providerRegistry, readApp } = dependencies;
   const stored = await readSession(vault.records, sessionID);
   if (stored?.recordID !== null) return fail('session-not-found');
   const { appID, userID } = stored;
@@ -28,15 +28,15 @@ export async function connectKey(
   opened.value.fill(0);
   if (!request) return fail('malformed');
   if (!Object.hasOwn(providerRegistry, request.provider)) return fail('unknown-provider');
-  const appPublicKey = await readAppPublicKey(appID);
-  if (!appPublicKey) return fail('app-not-recognized');
+  const app = await readApp(appID);
+  if (!app) return fail('app-not-recognized');
 
   const user = { appID, userID };
   const started = await startRecord(vault, user, request.provider, request.apiKey);
   const { recordID, appShare, userShare } = started;
-  const handle = await sealHandle(appPublicKey, appShare, { ...user, recordID });
+  const handle = await sealHandle(app.publicKey, appShare, { ...user, recordID });
   appShare.fill(0);
-  if (!(await fixSessionRecord(vault.records, sessionID, { ...user, recordID }))) {
+  if (!(await fixSessionRecord(vault.records, sessionID, recordID))) {
     userShare.fill(0);
     return fail('session-not-found');
   }

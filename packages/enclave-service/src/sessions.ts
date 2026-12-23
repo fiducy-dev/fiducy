@@ -26,11 +26,11 @@ export async function endSession(items: ItemStore, sessionID: string): Promise<b
 export async function fixSessionRecord(
   items: ItemStore,
   sessionID: string,
-  session: StoredSession
+  recordID: string
 ): Promise<boolean> {
   const current = parseSession(await items.take(sessionKey(sessionID)));
   if (current?.recordID !== null) return false;
-  await writeSession(items, sessionID, session);
+  await writeSession(items, sessionID, { ...current, recordID });
   return true;
 }
 

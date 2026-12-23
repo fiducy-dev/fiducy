@@ -6,6 +6,13 @@ import type { ProviderRegistry, TokenUsage } from '@fiducy/providers';
 
 export interface StoredSession extends VaultUser {
   recordID: string | null;
+  pageOrigin: string;
+}
+
+export interface RegisteredApp {
+  name: string;
+  publicKey: Bytes;
+  allowedOrigins: string[];
 }
 
 export interface CallUsage extends RecordContext {
@@ -19,7 +26,7 @@ export interface EnclaveDependencies {
   enclaveKeyPair: SealingKeyPair;
   providerRegistry: ProviderRegistry;
   authenticateApp: (appSecret: string) => Promise<string | null>;
-  readAppPublicKey: (appID: string) => Promise<Bytes | null>;
+  readApp: (appID: string) => Promise<RegisteredApp | null>;
   recordUsage: (usage: CallUsage) => Promise<void>;
   matchMilliseconds?: number;
 }
@@ -92,6 +99,7 @@ export type FailureCode =
   | 'malformed'
   | 'model-not-allowed'
   | 'no-record'
+  | 'origin-not-allowed'
   | 'provider-error'
   | 'provider-mismatch'
   | 'provider-unreachable'

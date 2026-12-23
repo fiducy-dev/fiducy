@@ -1,0 +1,30 @@
+{
+  "name": "@fiducy/window",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Fiducy window where a user connects or unlocks a key, and the page that opens it",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "bun": "./src/index.ts"
+    },
+    "./app": {
+      "bun": "./src/app.ts"
+    },
+    "./page": {
+      "bun": "./src/page.ts"
+    }
+  },
+  "dependencies": {
+    "@fiducy/core": "workspace:*",
+    "@fiducy/enclave-channel": "workspace:*",
+    "@fiducy/user-share": "workspace:*"
+  },
+  "devDependencies": {
+    "@fiducy/app-share": "workspace:*",
+    "@fiducy/enclave-service": "workspace:*",
+    "playwright": "1.56.1"
+  }
+}

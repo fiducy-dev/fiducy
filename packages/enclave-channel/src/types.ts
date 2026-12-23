@@ -11,6 +11,12 @@ export interface ConnectSession {
   userID: string;
 }
 
+export interface WindowSession extends ConnectSession {
+  recordID: string | null;
+  pageOrigin: string;
+  appName: string;
+}
+
 export interface ProviderCall {
   method: string;
   target: string;

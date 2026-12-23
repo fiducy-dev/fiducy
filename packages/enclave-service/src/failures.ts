@@ -13,6 +13,7 @@ const FAILURES: Record<FailureCode, [status: number, message: string]> = {
   malformed: [400, 'The message could not be read'],
   'model-not-allowed': [403, 'The rules of the app do not allow this model'],
   'no-record': [404, 'This key was deleted or never finished connecting'],
+  'origin-not-allowed': [403, 'The page is not on the list of the app'],
   'provider-error': [502, 'The provider answered with an error'],
   'provider-mismatch': [403, 'This key belongs to another provider'],
   'provider-unreachable': [502, 'The provider could not be reached'],
