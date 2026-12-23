@@ -1,61 +1,56 @@
-import { fail, succeed } from '@fiducy/core';
+import { succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
 import type { FinishRecordFailure } from '@fiducy/fiducy-share';
 
-import { encodeBase64URL, encodeWrappedSecret } from './encoding.ts';
-import { createPasskey } from './passkey.ts';
-import type { OpenedWrappingKey, PasskeyFailure } from './types.ts';
-import type { OpenFailure, UserShareContext, WindowDependencies } from './types.ts';
-import { openWithPasskey } from './unlock.ts';
-import { derivePrfKey, generateWrappingKey, wrapUserShare, wrapWrappingKey } from './wrap.ts';
+import { createDeviceMethod } from './device.ts';
+import { encodeWrappedSecret } from './encoding.ts';
+import { createPasskeyMethod } from './passkeyMethod.ts';
+import { createRecoveryCode } from './recoveryCode.ts';
+import type { OpenFailure, PasskeyFailure, PreparedVault } from './types.ts';
+import type { UserShareContext, WindowDependencies } from './types.ts';
+import { openVault } from './unlock.ts';
+import { generateWrappingKey, wrapUserShare } from './wrap.ts';
 
-export async function openWrappingKey(
-  dependencies: WindowDependencies,
-  accountName: string
-): Promise<Result<OpenedWrappingKey, OpenFailure>> {
+const FAILURES_WITHOUT_PASSKEY: PasskeyFailure[] = ['prf_unsupported', 'passkeys_unavailable'];
+
+export async function prepareVault(
+  dependencies: WindowDependencies
+): Promise<Result<PreparedVault, OpenFailure>> {
   const challenge = await dependencies.vault.createChallenge();
-  if (challenge.credentialIDs.length === 0) {
-    return createFirstPasskey(dependencies.relyingPartyID, accountName);
-  }
+  if (!challenge.hasMethods) return prepareFirstMethods(dependencies);
 
-  const opened = await openWithPasskey(dependencies, challenge, null);
+  const opened = await openVault(dependencies, challenge, null);
   if (!opened.ok) return opened;
-  return succeed({ wrappingKey: opened.value.wrappingKey, firstPasskey: null });
+  const { wrappingKey } = opened.value;
+  return succeed({ wrappingKey, firstMethods: [], recoveryCode: null });
 }
 
 export async function storeUserShare(
   { vault }: WindowDependencies,
-  { wrappingKey, firstPasskey }: OpenedWrappingKey,
+  { wrappingKey, firstMethods }: PreparedVault,
   context: UserShareContext,
   userShare: Bytes
 ): Promise<Result<null, FinishRecordFailure>> {
   try {
     const { wrapped } = await wrapUserShare(wrappingKey, userShare, context);
     const wrappedUserShare = encodeWrappedSecret(wrapped);
-    return await vault.finishRecord({ context, wrappedUserShare, firstPasskey });
+    return await vault.finishRecord({ context, wrappedUserShare, firstMethods });
   } finally {
     wrappingKey.fill(0);
   }
 }
 
-async function createFirstPasskey(
-  relyingPartyID: string,
-  accountName: string
-): Promise<Result<OpenedWrappingKey, PasskeyFailure>> {
-  const created = await createPasskey({ relyingPartyID, accountName });
-  if (!created.ok) return fail(created.error);
-
-  const { credentialID, userHandle, publicKey, publicKeyAlgorithm, prfOutput } = created.value;
-  const prfKey = await derivePrfKey(prfOutput, credentialID);
-  prfOutput.fill(0);
+async function prepareFirstMethods(
+  dependencies: WindowDependencies
+): Promise<Result<PreparedVault, PasskeyFailure>> {
   const wrappingKey = generateWrappingKey();
-  const { wrapped } = await wrapWrappingKey(prfKey, wrappingKey);
-  const passkey = {
-    credentialID: encodeBase64URL(credentialID),
-    userHandle: encodeBase64URL(userHandle),
-    publicKey: encodeBase64URL(publicKey),
-    publicKeyAlgorithm
-  };
-  const firstPasskey = { passkey, wrappedWrappingKey: encodeWrappedSecret(wrapped) };
-  return succeed({ wrappingKey, firstPasskey });
+  const passkey = await createPasskeyMethod(dependencies, wrappingKey);
+  if (passkey.ok) {
+    return succeed({ wrappingKey, firstMethods: [passkey.value], recoveryCode: null });
+  }
+  if (!FAILURES_WITHOUT_PASSKEY.includes(passkey.error)) return passkey;
+
+  const device = await createDeviceMethod(dependencies.user, wrappingKey);
+  const { recoveryCode, method } = await createRecoveryCode(wrappingKey);
+  return succeed({ wrappingKey, firstMethods: [device, method], recoveryCode });
 }

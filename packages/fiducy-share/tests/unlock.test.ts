@@ -18,10 +18,14 @@ describe('unlocking', () => {
     const { challenge, credentialIDs } = await createUnlockChallenge(vault, user);
     expect(credentialIDs).toEqual([testPasskey.passkey.credentialID]);
 
-    const unlocked = await unlock(vault, user, recordID, await testPasskey.sign(challenge));
+    const unlocked = await unlock(vault, user, recordID, {
+      kind: 'passkey',
+      assertion: await testPasskey.sign(challenge)
+    });
     expect(unwrap(unlocked)).toEqual({
       wrappedWrappingKey: 'wrapped-key',
-      wrappedUserShare: 'wrapped-share'
+      wrappedUserShare: 'wrapped-share',
+      manageToken: expect.any(String)
     });
   });
 
@@ -29,7 +33,10 @@ describe('unlocking', () => {
     const vault = createTestVault();
     const { testPasskey } = await addFirstKey(vault);
     const { challenge } = await createUnlockChallenge(vault, user);
-    const unlocked = await unlock(vault, user, null, await testPasskey.sign(challenge));
+    const unlocked = await unlock(vault, user, null, {
+      kind: 'passkey',
+      assertion: await testPasskey.sign(challenge)
+    });
     expect(unwrap(unlocked).wrappedUserShare).toBeNull();
   });
 
@@ -42,9 +49,15 @@ describe('unlocking', () => {
     const { recordID, testPasskey } = await addFirstKey(vault);
     const { challenge } = await createUnlockChallenge(vault, user);
     const badAssertion = await testPasskey.sign(challenge, { origin: 'https://evil.test' });
-    const wrongOrigin = await unlock(vault, user, recordID, badAssertion);
+    const wrongOrigin = await unlock(vault, user, recordID, {
+      kind: 'passkey',
+      assertion: badAssertion
+    });
     expect(wrongOrigin).toEqual({ ok: false, error: 'wrong_origin' });
-    const again = await unlock(vault, user, recordID, await testPasskey.sign(challenge));
+    const again = await unlock(vault, user, recordID, {
+      kind: 'passkey',
+      assertion: await testPasskey.sign(challenge)
+    });
     expect(again).toEqual({ ok: false, error: 'unknown_challenge' });
   });
 
@@ -52,7 +65,10 @@ describe('unlocking', () => {
     const vault = createTestVault();
     const { recordID, testPasskey } = await addFirstKey(vault);
     const tryChallenge = async (challenge: string) =>
-      unlock(vault, user, recordID, await testPasskey.sign(challenge));
+      unlock(vault, user, recordID, {
+        kind: 'passkey',
+        assertion: await testPasskey.sign(challenge)
+      });
     const refused = { ok: false, error: 'unknown_challenge' } as const;
 
     const forOther = await createUnlockChallenge(vault, { ...user, userID: 'user_2' });
@@ -68,8 +84,11 @@ describe('unlocking', () => {
     const { recordID } = await addFirstKey(vault);
     const { challenge } = await createUnlockChallenge(vault, user);
     const stranger = await createTestPasskey();
-    const unlocked = await unlock(vault, user, recordID, await stranger.sign(challenge));
-    expect(unlocked).toEqual({ ok: false, error: 'unknown_passkey' });
+    const unlocked = await unlock(vault, user, recordID, {
+      kind: 'passkey',
+      assertion: await stranger.sign(challenge)
+    });
+    expect(unlocked).toEqual({ ok: false, error: 'unknown_method' });
   });
 
   it('refuses a stranger who claims the ID of the real passkey', async () => {
@@ -79,7 +98,7 @@ describe('unlocking', () => {
     const stranger = await createTestPasskey();
     const { credentialID } = testPasskey.passkey;
     const assertion = { ...(await stranger.sign(challenge)), credentialID };
-    const unlocked = await unlock(vault, user, recordID, assertion);
+    const unlocked = await unlock(vault, user, recordID, { kind: 'passkey', assertion });
     expect(unlocked).toEqual({ ok: false, error: 'invalid_signature' });
   });
 
@@ -88,13 +107,19 @@ describe('unlocking', () => {
     const { context, recordID, testPasskey } = await addFirstKey(vault);
     await deleteRecord(vault, context);
     const { challenge } = await createUnlockChallenge(vault, user);
-    const unlocked = await unlock(vault, user, recordID, await testPasskey.sign(challenge));
+    const unlocked = await unlock(vault, user, recordID, {
+      kind: 'passkey',
+      assertion: await testPasskey.sign(challenge)
+    });
     expect(unlocked).toEqual({ ok: false, error: 'no_record' });
   });
 
   it('refuses an assertion that is not one', async () => {
     const assertion = { credentialID: '', clientDataJSON: 'e30', authenticatorData: '' };
-    const unlocked = await unlock(createTestVault(), user, null, { ...assertion, signature: '' });
+    const unlocked = await unlock(createTestVault(), user, null, {
+      kind: 'passkey',
+      assertion: { ...assertion, signature: '' }
+    });
     expect(unlocked).toEqual({ ok: false, error: 'malformed_assertion' });
   });
 });

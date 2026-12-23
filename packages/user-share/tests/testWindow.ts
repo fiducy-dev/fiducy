@@ -1,6 +1,6 @@
 import type { ItemStore, VaultDependencies } from '@fiducy/fiducy-share';
 import { createLocalShareWrapper, createMemoryItemStore } from '@fiducy/fiducy-share';
-import { createUnlockChallenge, finishRecord } from '@fiducy/fiducy-share';
+import { addUnlockMethod, createUnlockChallenge, finishRecord } from '@fiducy/fiducy-share';
 import { startRecord, unlock } from '@fiducy/fiducy-share';
 import { chromium } from 'playwright';
 import type { Browser } from 'playwright';
@@ -20,6 +20,10 @@ function watchStore(store: ItemStore, written: string[]): ItemStore {
     create: (key, value, expiresAt) => {
       written.push(value);
       return store.create(key, value, expiresAt);
+    },
+    replace: (key, oldValue, newValue) => {
+      written.push(newValue);
+      return store.replace(key, oldValue, newValue);
     }
   };
 }
@@ -43,7 +47,10 @@ export async function startTestWindow() {
     receivedBodies.push(body);
     const input = JSON.parse(body);
     if (path === '/finish') return finishRecord(vault, input);
-    if (path === '/unlock') return unlock(vault, user, input.recordID, input.assertion);
+    if (path === '/unlock') return unlock(vault, user, input.recordID, input.proof);
+    if (path === '/add-method') {
+      return addUnlockMethod(vault, user, input.manageToken, input.newMethod);
+    }
 
     const started = await startRecord(vault, user, 'openai', input.apiKey);
     const userShare = encodeBase64URL(started.userShare);
@@ -96,11 +103,14 @@ export async function openWindow(browser: Browser, origin: string, device: Passk
       ...device
     }
   });
-  await page.goto(origin);
-  await page.waitForFunction(() => 'unlockKey' in window);
+  const load = async () => {
+    await page.goto(origin);
+    await page.waitForFunction(() => 'changeMethods' in window);
+  };
+  await load();
   const setUserVerified = (isUserVerified: boolean) =>
     session.send('WebAuthn.setUserVerified', { authenticatorId, isUserVerified });
-  return { page, setUserVerified, close: () => context.close() };
+  return { page, load, setUserVerified, close: () => context.close() };
 }
 
 export function launchBrowser(): Promise<Browser> {

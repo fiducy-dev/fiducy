@@ -3,51 +3,86 @@ import type { Result } from '@fiducy/core';
 
 import { encodeBase64URL, generateRandomBytes } from './encoding.ts';
 import { readChallenge, verifyAssertion } from './passkeyAssertion.ts';
-import type { AssertionFailure, PasskeyAssertion, PasskeyWithWrappingKey } from './types.ts';
-import type { UnlockChallenge, UnlockFailure, UnlockedItems, VaultDependencies } from './types.ts';
-import type { VaultUser } from './types.ts';
-import { challengeKey, passkeysKey, userShareKey } from './vaultKeys.ts';
+import type { ItemStore, PasskeyAssertion, StoredUnlockMethod, UnlockChallenge } from './types.ts';
+import type { UnlockFailure, UnlockProof, UnlockedItems } from './types.ts';
+import type { VaultDependencies, VaultUser } from './types.ts';
+import { hashProof, readUnlockMethods } from './unlockMethods.ts';
+import { challengeKey, manageTokenKey, userShareKey } from './vaultKeys.ts';
 
-const CHALLENGE_LENGTH = 32;
-const CHALLENGE_MILLISECONDS = 5 * 60 * 1000;
+const TOKEN_LENGTH = 32;
+const TOKEN_MILLISECONDS = 5 * 60 * 1000;
 
 export async function createUnlockChallenge(
   { userItems }: VaultDependencies,
   user: VaultUser
 ): Promise<UnlockChallenge> {
-  const passkeys = await readPasskeys(userItems, user);
-  const challenge = encodeBase64URL(generateRandomBytes(CHALLENGE_LENGTH));
-  const expiresAt = new Date(Date.now() + CHALLENGE_MILLISECONDS);
-  await userItems.create(challengeKey(user, challenge), 'unused', expiresAt);
-  return { challenge, credentialIDs: passkeys.map(({ passkey }) => passkey.credentialID) };
+  const methods = await readUnlockMethods(userItems, user);
+  const challenge = await createToken(userItems, (token) => challengeKey(user, token));
+  const credentialIDs = methods.flatMap((method) =>
+    method.kind === 'passkey' ? [method.passkey.credentialID] : []
+  );
+  return { challenge, credentialIDs, hasMethods: methods.length > 0 };
 }
 
 export async function unlock(
-  { userItems, windowOrigin }: VaultDependencies,
+  dependencies: VaultDependencies,
   user: VaultUser,
   recordID: string | null,
-  assertion: PasskeyAssertion
+  proof: UnlockProof
 ): Promise<Result<UnlockedItems, UnlockFailure>> {
+  const method =
+    proof.kind === 'passkey'
+      ? await checkPasskey(dependencies, user, proof.assertion)
+      : await checkSecret(dependencies, user, proof.proof);
+  if (!method.ok) return method;
+
+  const { userItems } = dependencies;
+  const { kind, wrappedWrappingKey } = method.value;
+  const wrappedUserShare =
+    recordID === null ? null : await userItems.read(userShareKey({ ...user, recordID }));
+  if (recordID !== null && !wrappedUserShare) return fail('no_record');
+  const manageToken =
+    kind === 'device' ? null : await createToken(userItems, (token) => manageTokenKey(user, token));
+  return succeed({ wrappedWrappingKey, wrappedUserShare, manageToken });
+}
+
+async function checkPasskey(
+  { userItems, windowOrigin }: VaultDependencies,
+  user: VaultUser,
+  assertion: PasskeyAssertion
+): Promise<Result<StoredUnlockMethod, UnlockFailure>> {
   const challenge = readChallenge(assertion);
   if (!challenge) return fail('malformed_assertion');
   if (!(await userItems.take(challengeKey(user, challenge)))) return fail('unknown_challenge');
 
-  const passkeys = await readPasskeys(userItems, user);
-  const match = passkeys.find(({ passkey }) => passkey.credentialID === assertion.credentialID);
-  if (!match) return fail('unknown_passkey');
-  const verified = await verifyAssertion(assertion, match.passkey, windowOrigin);
-  if (!verified.ok) return verified;
-
-  const { wrappedWrappingKey } = match;
-  if (recordID === null) return succeed({ wrappedWrappingKey, wrappedUserShare: null });
-  const wrappedUserShare = await userItems.read(userShareKey({ ...user, recordID }));
-  return wrappedUserShare ? succeed({ wrappedWrappingKey, wrappedUserShare }) : fail('no_record');
+  for (const method of await readUnlockMethods(userItems, user)) {
+    if (method.kind !== 'passkey') continue;
+    if (method.passkey.credentialID !== assertion.credentialID) continue;
+    const verified = await verifyAssertion(assertion, method.passkey, windowOrigin);
+    return verified.ok ? succeed(method) : verified;
+  }
+  return fail('unknown_method');
 }
 
-async function readPasskeys(
-  userItems: VaultDependencies['userItems'],
-  user: VaultUser
-): Promise<PasskeyWithWrappingKey[]> {
-  const stored = await userItems.read(passkeysKey(user));
-  return stored ? (JSON.parse(stored) as PasskeyWithWrappingKey[]) : [];
+async function checkSecret(
+  { userItems }: VaultDependencies,
+  user: VaultUser,
+  proof: string
+): Promise<Result<StoredUnlockMethod, UnlockFailure>> {
+  const proofHash = await hashProof(proof);
+  const methods = await readUnlockMethods(userItems, user);
+  const method = methods.find(
+    (stored) => stored.kind !== 'passkey' && stored.proofHash === proofHash
+  );
+  return method ? succeed(method) : fail('unknown_method');
+}
+
+async function createToken(
+  userItems: ItemStore,
+  nameKey: (token: string) => string
+): Promise<string> {
+  const token = encodeBase64URL(generateRandomBytes(TOKEN_LENGTH));
+  const expiresAt = new Date(Date.now() + TOKEN_MILLISECONDS);
+  await userItems.create(nameKey(token), 'unused', expiresAt);
+  return token;
 }

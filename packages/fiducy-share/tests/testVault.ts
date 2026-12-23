@@ -27,7 +27,9 @@ export async function addFirstKey(vault: VaultDependencies) {
   const testPasskey = await createTestPasskey();
   const started = await startRecord(vault, user, 'openai', API_KEY);
   const context = { ...user, recordID: started.recordID };
-  const firstPasskey = { passkey: testPasskey.passkey, wrappedWrappingKey: 'wrapped-key' };
-  unwrap(await finishRecord(vault, { context, wrappedUserShare: 'wrapped-share', firstPasskey }));
+  const firstMethods = [
+    { kind: 'passkey' as const, passkey: testPasskey.passkey, wrappedWrappingKey: 'wrapped-key' }
+  ];
+  unwrap(await finishRecord(vault, { context, wrappedUserShare: 'wrapped-share', firstMethods }));
   return { ...started, context, testPasskey };
 }

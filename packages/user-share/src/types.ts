@@ -1,7 +1,8 @@
 import type { Bytes, Result } from '@fiducy/core';
-import type { FinishRecordFailure, FinishRecordInput } from '@fiducy/fiducy-share';
-import type { PasskeyAssertion, PasskeyWithWrappingKey } from '@fiducy/fiducy-share';
-import type { UnlockChallenge, UnlockFailure, UnlockedItems } from '@fiducy/fiducy-share';
+import type { ChangeMethodFailure, FinishRecordFailure } from '@fiducy/fiducy-share';
+import type { FinishRecordInput, NewUnlockMethod, PasskeyAssertion } from '@fiducy/fiducy-share';
+import type { UnlockChallenge, UnlockFailure, UnlockProof } from '@fiducy/fiducy-share';
+import type { UnlockedItems, VaultUser } from '@fiducy/fiducy-share';
 
 export const USER_SHARE_FORMAT_VERSION = 1;
 
@@ -74,24 +75,49 @@ export interface VaultClient {
   createChallenge: () => Promise<UnlockChallenge>;
   unlock: (
     recordID: string | null,
-    assertion: PasskeyAssertion
+    proof: UnlockProof
   ) => Promise<Result<UnlockedItems, UnlockFailure>>;
   finishRecord: (input: FinishRecordInput) => Promise<Result<null, FinishRecordFailure>>;
+  addMethod: (
+    manageToken: string,
+    newMethod: NewUnlockMethod
+  ) => Promise<Result<null, ChangeMethodFailure>>;
 }
 
 export interface WindowDependencies {
   vault: VaultClient;
   relyingPartyID: string;
+  accountName: string;
+  user: VaultUser;
 }
 
-export interface OpenedWrappingKey {
+export interface OpenedVault {
   wrappingKey: Bytes;
-  firstPasskey: PasskeyWithWrappingKey | null;
+  wrappedUserShare: string | null;
+  manageToken: string | null;
+}
+
+export interface PreparedVault {
+  wrappingKey: Bytes;
+  firstMethods: NewUnlockMethod[];
+  recoveryCode: string | null;
+}
+
+export interface CreatedRecoveryCode {
+  recoveryCode: string;
+  method: NewUnlockMethod;
+}
+
+export interface SecretKeys {
+  prfKey: PrfKey;
+  proof: string;
+}
+
+export interface SavedDevice {
+  key: CryptoKey;
+  proof: string;
 }
 
 export type OpenFailure = PasskeyFailure | UnlockFailure | UnwrapFailure | 'malformed_item';
 
-export interface WrappingKeyAndShare {
-  wrappingKey: Bytes;
-  wrappedUserShare: string | null;
-}
+export type AddMethodFailure = PasskeyFailure | ChangeMethodFailure;

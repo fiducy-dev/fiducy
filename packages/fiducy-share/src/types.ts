@@ -19,10 +19,39 @@ export interface StoredPasskey {
   publicKeyAlgorithm: number;
 }
 
-export interface PasskeyWithWrappingKey {
+export interface NewPasskeyMethod {
+  kind: 'passkey';
   passkey: StoredPasskey;
   wrappedWrappingKey: string;
 }
+
+export interface NewSecretMethod {
+  kind: 'device' | 'recovery_code';
+  proof: string;
+  wrappedWrappingKey: string;
+}
+
+export type NewUnlockMethod = NewPasskeyMethod | NewSecretMethod;
+
+export interface MethodDetails {
+  id: string;
+  addedAt: number;
+  expiresAt: number | null;
+}
+
+export type StoredSecretMethod = Omit<NewSecretMethod, 'proof'> & { proofHash: string };
+export type StoredUnlockMethod = MethodDetails & (NewPasskeyMethod | StoredSecretMethod);
+export type MethodSummary = MethodDetails & Pick<NewUnlockMethod, 'kind'>;
+
+export type ChangeMethodFailure =
+  | 'unknown_manage_token'
+  | 'unknown_method'
+  | 'last_method'
+  | 'too_many_changes';
+
+export type UnlockProof =
+  | { kind: 'passkey'; assertion: PasskeyAssertion }
+  | { kind: 'secret'; proof: string };
 
 export interface VaultDependencies {
   records: ItemStore;
@@ -34,6 +63,7 @@ export interface VaultDependencies {
 export interface ItemStore {
   create: (key: string, value: string, expiresAt?: Date) => Promise<boolean>;
   read: (key: string) => Promise<string | null>;
+  replace: (key: string, oldValue: string, newValue: string) => Promise<boolean>;
   take: (key: string) => Promise<string | null>;
 }
 
@@ -66,10 +96,10 @@ export interface StartedRecord {
 export interface FinishRecordInput {
   context: RecordContext;
   wrappedUserShare: string;
-  firstPasskey: PasskeyWithWrappingKey | null;
+  firstMethods: NewUnlockMethod[];
 }
 
-export type FinishRecordFailure = 'record_not_pending' | 'passkey_exists' | 'passkey_missing';
+export type FinishRecordFailure = 'record_not_pending' | 'method_exists' | 'method_missing';
 
 export interface SealedRecord {
   version: number;
@@ -113,15 +143,13 @@ export interface DataKeyShares {
 export interface UnlockChallenge {
   challenge: string;
   credentialIDs: string[];
+  hasMethods: boolean;
 }
 
 export interface UnlockedItems {
   wrappedWrappingKey: string;
   wrappedUserShare: string | null;
+  manageToken: string | null;
 }
 
-export type UnlockFailure =
-  | AssertionFailure
-  | 'unknown_challenge'
-  | 'unknown_passkey'
-  | 'no_record';
+export type UnlockFailure = AssertionFailure | 'unknown_challenge' | 'unknown_method' | 'no_record';

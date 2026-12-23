@@ -1,5 +1,6 @@
 import { DeleteItemCommand, GetItemCommand, PutItemCommand } from '@aws-sdk/client-dynamodb';
-import type { AttributeValue, DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import type { AttributeValue, DynamoDBClient, PutItemCommandInput } from '@aws-sdk/client-dynamodb';
+
 import type { ItemStore } from './types.ts';
 
 export function createMemoryItemStore(): ItemStore {
@@ -15,6 +16,11 @@ export function createMemoryItemStore(): ItemStore {
       return true;
     },
     read: async (key) => read(key),
+    replace: async (key, oldValue, newValue) => {
+      if (read(key) !== oldValue) return false;
+      items.set(key, { value: newValue });
+      return true;
+    },
     take: async (key) => {
       const value = read(key);
       items.delete(key);
@@ -28,24 +34,28 @@ export function createDynamoItemStore(
   tableName: string
 ): ItemStore {
   const locate = (key: string) => ({ TableName: tableName, Key: { keyID: { S: key } } });
+  const putIfAllowed = async (input: Omit<PutItemCommandInput, 'TableName'>) => {
+    try {
+      await client.send(new PutItemCommand({ TableName: tableName, ...input }));
+      return true;
+    } catch (error) {
+      if (error instanceof Error && error.name === 'ConditionalCheckFailedException') return false;
+      throw error;
+    }
+  };
   return {
-    create: async (key, value, expiresAt) => {
+    create: (key, value, expiresAt) => {
       const item: Record<string, AttributeValue> = { keyID: { S: key }, value: { S: value } };
       if (expiresAt) item.expiresAt = { N: String(Math.floor(expiresAt.getTime() / 1000)) };
-      const command = new PutItemCommand({
-        TableName: tableName,
-        Item: item,
-        ConditionExpression: 'attribute_not_exists(keyID)'
-      });
-      try {
-        await client.send(command);
-        return true;
-      } catch (error) {
-        if (error instanceof Error && error.name === 'ConditionalCheckFailedException')
-          return false;
-        throw error;
-      }
+      return putIfAllowed({ Item: item, ConditionExpression: 'attribute_not_exists(keyID)' });
     },
+    replace: (key, oldValue, newValue) =>
+      putIfAllowed({
+        Item: { keyID: { S: key }, value: { S: newValue } },
+        ConditionExpression: '#value = :oldValue',
+        ExpressionAttributeNames: { '#value': 'value' },
+        ExpressionAttributeValues: { ':oldValue': { S: oldValue } }
+      }),
     read: async (key) => {
       const command = new GetItemCommand({ ...locate(key), ConsistentRead: true });
       return readValue((await client.send(command)).Item);

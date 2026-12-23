@@ -53,6 +53,18 @@ for (const name of ['memory', 'DynamoDB']) {
       expect(await store.read('missing')).toBeNull();
     });
 
+    it('replaces an item only while it still holds the expected value', async () => {
+      const store = getStore(name);
+      await store.create('replaced', 'first');
+      const attempts = ['second', 'third'].map((value) =>
+        store.replace('replaced', 'first', value)
+      );
+      expect((await Promise.all(attempts)).filter(Boolean)).toHaveLength(1);
+      expect(['second', 'third']).toContain((await store.read('replaced')) ?? '');
+      expect(await store.replace('absent', 'first', 'second')).toBe(false);
+      expect(await store.read('absent')).toBeNull();
+    });
+
     it('gives an item to only one of many takers', async () => {
       const store = getStore(name);
       await store.create('taken', 'value');

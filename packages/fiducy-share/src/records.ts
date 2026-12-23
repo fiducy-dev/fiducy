@@ -4,9 +4,10 @@ import type { Bytes, Result } from '@fiducy/core';
 import { encodeBase64URL, generateRandomBytes } from './encoding.ts';
 import { openSealedRecord, sealRecord } from './sealedRecord.ts';
 import type { FinishRecordFailure, FinishRecordInput, OpenRecordFailure } from './types.ts';
-import type { OpenedRecord, PasskeyWithWrappingKey, RecordContext, SealedRecord } from './types.ts';
+import type { OpenedRecord, RecordContext, SealedRecord } from './types.ts';
 import type { StartedRecord, VaultDependencies, VaultUser } from './types.ts';
-import { passkeysKey, pendingRecordKey, recordKey, userShareKey } from './vaultKeys.ts';
+import { createUnlockMethods, isLasting } from './unlockMethods.ts';
+import { pendingRecordKey, recordKey, unlockMethodsKey, userShareKey } from './vaultKeys.ts';
 
 const RECORD_ID_LENGTH = 16;
 const PENDING_MILLISECONDS = 15 * 60 * 1000;
@@ -27,18 +28,18 @@ export async function startRecord(
 
 export async function finishRecord(
   { records, userItems }: VaultDependencies,
-  { context, wrappedUserShare, firstPasskey }: FinishRecordInput
+  { context, wrappedUserShare, firstMethods }: FinishRecordInput
 ): Promise<Result<null, FinishRecordFailure>> {
-  const hasPasskey = (await userItems.read(passkeysKey(context))) !== null;
-  if (hasPasskey && firstPasskey) return fail('passkey_exists');
-  if (!hasPasskey && !firstPasskey) return fail('passkey_missing');
+  const hasMethods = (await userItems.read(unlockMethodsKey(context))) !== null;
+  const isFirstRecord = firstMethods.length > 0;
+  if (hasMethods && isFirstRecord) return fail('method_exists');
+  if (!hasMethods && !isLasting(firstMethods)) return fail('method_missing');
 
   const record = await records.take(pendingRecordKey(context));
   if (!record) return fail('record_not_pending');
 
-  if (firstPasskey) {
-    const passkeys = JSON.stringify([firstPasskey]);
-    if (!(await userItems.create(passkeysKey(context), passkeys))) return fail('passkey_exists');
+  if (isFirstRecord && !(await createUnlockMethods(userItems, context, firstMethods))) {
+    return fail('method_exists');
   }
   await userItems.create(userShareKey(context), wrappedUserShare);
   await records.create(recordKey(context), record);

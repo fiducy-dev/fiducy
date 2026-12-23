@@ -3,9 +3,11 @@ export { deleteRecord, finishRecord, openRecord, startRecord } from './records.t
 export { createCachingShareWrapper } from './shareCache.ts';
 export { createKMSShareWrapper, createLocalShareWrapper } from './shareWrapper.ts';
 export { createUnlockChallenge, unlock } from './unlock.ts';
+export { addUnlockMethod, listUnlockMethods, removeUnlockMethod } from './unlockMethods.ts';
 
-export type { FinishRecordFailure, FinishRecordInput, ItemStore } from './types.ts';
-export type { OpenRecordFailure, OpenedRecord, PasskeyAssertion } from './types.ts';
-export type { PasskeyWithWrappingKey, RecordContext, ShareWrapper } from './types.ts';
-export type { StartedRecord, StoredPasskey, UnlockChallenge, UnlockFailure } from './types.ts';
-export type { UnlockedItems, UnwrapShareFailure, VaultDependencies, VaultUser } from './types.ts';
+export type { ChangeMethodFailure, FinishRecordFailure, FinishRecordInput } from './types.ts';
+export type { ItemStore, MethodSummary, NewUnlockMethod } from './types.ts';
+export type { OpenRecordFailure, OpenedRecord, PasskeyAssertion, RecordContext } from './types.ts';
+export type { ShareWrapper, StartedRecord, StoredPasskey, UnlockChallenge } from './types.ts';
+export type { UnlockFailure, UnlockProof, UnlockedItems, UnwrapShareFailure } from './types.ts';
+export type { VaultDependencies, VaultUser } from './types.ts';

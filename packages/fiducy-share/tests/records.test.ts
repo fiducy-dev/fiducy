@@ -137,7 +137,7 @@ describe('adding a record', () => {
     const input = {
       context: { ...user, recordID },
       wrappedUserShare: 'wrapped-share',
-      firstPasskey: { passkey, wrappedWrappingKey: 'wrapped-key' }
+      firstMethods: [{ kind: 'passkey' as const, passkey, wrappedWrappingKey: 'wrapped-key' }]
     };
     setSystemTime(new Date(Date.now() + 16 * MINUTE));
     expect(await finishRecord(vault, input)).toEqual({ ok: false, error: 'record_not_pending' });
@@ -147,8 +147,8 @@ describe('adding a record', () => {
     const vault = createTestVault();
     const { recordID } = await startRecord(vault, user, 'openai', API_KEY);
     const { passkey } = await createTestPasskey();
-    const firstPasskey = { passkey, wrappedWrappingKey: 'wrapped-key' };
-    const input = { wrappedUserShare: 'wrapped-share', firstPasskey };
+    const firstMethods = [{ kind: 'passkey' as const, passkey, wrappedWrappingKey: 'wrapped-key' }];
+    const input = { wrappedUserShare: 'wrapped-share', firstMethods };
 
     const otherContext = { ...user, userID: 'user_2', recordID };
     const notPending = { ok: false, error: 'record_not_pending' } as const;
@@ -156,7 +156,7 @@ describe('adding a record', () => {
 
     const context = { ...user, recordID };
     unwrap(await finishRecord(vault, { ...input, context }));
-    const again = { ...input, context, firstPasskey: null };
+    const again = { ...input, context, firstMethods: [] };
     expect(await finishRecord(vault, again)).toEqual(notPending);
   });
 
@@ -165,7 +165,7 @@ describe('adding a record', () => {
     await addFirstKey(vault);
     const second = await startRecord(vault, user, 'anthropic', 'sk-second');
     const context = { ...user, recordID: second.recordID };
-    const input = { context, wrappedUserShare: 'second-share', firstPasskey: null };
+    const input = { context, wrappedUserShare: 'second-share', firstMethods: [] };
     unwrap(await finishRecord(vault, input));
     expect(unwrap(await openRecord(vault, context, second)).apiKey).toBe('sk-second');
   });
@@ -178,10 +178,10 @@ describe('adding a record', () => {
     const input = {
       context: { ...user, recordID },
       wrappedUserShare: 'attacker-share',
-      firstPasskey: { passkey, wrappedWrappingKey: 'attacker-key' }
+      firstMethods: [{ kind: 'passkey' as const, passkey, wrappedWrappingKey: 'attacker-key' }]
     };
-    expect(await finishRecord(vault, input)).toEqual({ ok: false, error: 'passkey_exists' });
-    unwrap(await finishRecord(vault, { ...input, firstPasskey: null }));
+    expect(await finishRecord(vault, input)).toEqual({ ok: false, error: 'method_exists' });
+    unwrap(await finishRecord(vault, { ...input, firstMethods: [] }));
   });
 
   it('keeps one passkey when two windows finish at the same moment', async () => {
@@ -193,7 +193,7 @@ describe('adding a record', () => {
         return {
           context: { ...user, recordID },
           wrappedUserShare: name,
-          firstPasskey: { passkey, wrappedWrappingKey: name }
+          firstMethods: [{ kind: 'passkey' as const, passkey, wrappedWrappingKey: name }]
         };
       })
     );
@@ -205,8 +205,8 @@ describe('adding a record', () => {
     const vault = createTestVault();
     const { recordID } = await startRecord(vault, user, 'openai', API_KEY);
     const context = { ...user, recordID };
-    const input = { context, wrappedUserShare: 'share', firstPasskey: null };
-    expect(await finishRecord(vault, input)).toEqual({ ok: false, error: 'passkey_missing' });
+    const input = { context, wrappedUserShare: 'share', firstMethods: [] };
+    expect(await finishRecord(vault, input)).toEqual({ ok: false, error: 'method_missing' });
   });
 });
 
