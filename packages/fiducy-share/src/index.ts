@@ -1,5 +1,6 @@
 export { createDynamoItemStore, createMemoryItemStore } from './itemStore.ts';
 export { deleteRecord, finishRecord, openRecord, startRecord } from './records.ts';
+export { createCachingShareSource } from './shareCache.ts';
 export { createKmsShareSource, createLocalShareSource } from './shareSource.ts';
 export { createUnlockChallenge, unlock } from './unlock.ts';
 
