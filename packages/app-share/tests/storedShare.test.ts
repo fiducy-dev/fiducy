@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'bun:test';
 
-import { acceptHandle, exportAppPublicKey, generateAppSecret, loadAppKeyring } from '../src';
+import { acceptHandle, exportAppPublicKey, generateShareSecret, loadAppKeyring } from '../src';
 import { rotateStoredShare } from '../src';
 import type { AppKeyring } from '../src';
 import { sealHandle } from '../src/enclave.ts';
@@ -23,7 +23,7 @@ function unwrap<Value>(result: { ok: true; value: Value } | { ok: false; error: 
 
 describe('accepting a handle', () => {
   it('stores the share the enclave sent, and nothing readable', async () => {
-    const keyring = await loadAppKeyring(generateAppSecret());
+    const keyring = await loadAppKeyring(generateShareSecret());
     const appShare = randomBytes(32);
     const handle = await sealFor(keyring, appShare);
 
@@ -37,7 +37,7 @@ describe('accepting a handle', () => {
   });
 
   it('works again after a restart with the same secret', async () => {
-    const secret = generateAppSecret();
+    const secret = generateShareSecret();
     const appShare = randomBytes(32);
     const handle = await sealFor(await loadAppKeyring(secret), appShare);
     const { storedShare } = unwrap(await acceptHandle(await loadAppKeyring(secret), handle, user));
@@ -47,7 +47,7 @@ describe('accepting a handle', () => {
   });
 
   it('refuses a handle made for another user or app', async () => {
-    const keyring = await loadAppKeyring(generateAppSecret());
+    const keyring = await loadAppKeyring(generateShareSecret());
     const handle = await sealFor(keyring);
     for (const other of [
       { ...user, userId: 'user_2' },
@@ -61,13 +61,13 @@ describe('accepting a handle', () => {
   });
 
   it('refuses a handle sealed to another app key', async () => {
-    const handle = await sealFor(await loadAppKeyring(generateAppSecret()));
-    const keyring = await loadAppKeyring(generateAppSecret());
+    const handle = await sealFor(await loadAppKeyring(generateShareSecret()));
+    const keyring = await loadAppKeyring(generateShareSecret());
     expect(await acceptHandle(keyring, handle, user)).toEqual({ ok: false, error: 'unknown_key' });
   });
 
   it('refuses every handle with one character changed', async () => {
-    const keyring = await loadAppKeyring(generateAppSecret());
+    const keyring = await loadAppKeyring(generateShareSecret());
     const handle = await sealFor(keyring);
     for (let position = 0; position < handle.length; position += 37) {
       const changed = handle[position] === 'A' ? 'B' : 'A';
@@ -77,7 +77,7 @@ describe('accepting a handle', () => {
   });
 
   it('calls junk malformed', async () => {
-    const keyring = await loadAppKeyring(generateAppSecret());
+    const keyring = await loadAppKeyring(generateShareSecret());
     const handle = await sealFor(keyring);
     for (const junk of ['', 'fiducy_handle_', 'kh_abc.def', `${handle}AAAA`, `${handle}!`]) {
       expect(await acceptHandle(keyring, junk, user)).toEqual({ ok: false, error: 'malformed' });
@@ -87,16 +87,16 @@ describe('accepting a handle', () => {
 
 describe('opening a stored share', () => {
   it('fails for another user, so rows cannot be swapped in the database', async () => {
-    const keyring = await loadAppKeyring(generateAppSecret());
+    const keyring = await loadAppKeyring(generateShareSecret());
     const { storedShare } = unwrap(await acceptHandle(keyring, await sealFor(keyring), user));
     const opened = await openStoredShare(keyring, storedShare, { ...user, userId: 'user_2' });
     expect(opened).toEqual({ ok: false, error: 'wrong_key_or_tampered' });
   });
 
-  it('fails for whoever has the database but not the app secret', async () => {
-    const keyring = await loadAppKeyring(generateAppSecret());
+  it('fails for whoever has the database but not the share secret', async () => {
+    const keyring = await loadAppKeyring(generateShareSecret());
     const { storedShare } = unwrap(await acceptHandle(keyring, await sealFor(keyring), user));
-    const thief = await loadAppKeyring(generateAppSecret());
+    const thief = await loadAppKeyring(generateShareSecret());
     const thiefWithKeyId = {
       ...thief,
       current: { ...thief.current, id: keyring.current.id }
@@ -112,10 +112,10 @@ describe('opening a stored share', () => {
   });
 });
 
-describe('changing the app secret', () => {
+describe('changing the share secret', () => {
   it('moves a stored share to the new secret, after which the old one is not needed', async () => {
-    const oldSecret = generateAppSecret();
-    const newSecret = generateAppSecret();
+    const oldSecret = generateShareSecret();
+    const newSecret = generateShareSecret();
     const appShare = randomBytes(32);
     const oldKeyring = await loadAppKeyring(oldSecret);
     const handle = await sealFor(oldKeyring, appShare);
@@ -131,7 +131,7 @@ describe('changing the app secret', () => {
   });
 
   it('refuses a badly formed secret without repeating it', async () => {
-    const badSecret = 'fiducy_app_secret_key_tooshort';
+    const badSecret = 'fiducy_share_secret_tooshort';
     const error = await loadAppKeyring(badSecret).catch((reason: Error) => reason);
     expect(error).toBeInstanceOf(Error);
     expect(String(error)).not.toContain('tooshort');

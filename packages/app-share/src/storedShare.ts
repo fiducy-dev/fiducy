@@ -7,7 +7,7 @@ import { decodeText, encodeFields, encodeNumber, encodeText } from './encoding.t
 import { openHandle } from './handle.ts';
 import { APP_SHARE_FORMAT_VERSION, APP_SHARE_LENGTH, NONCE_LENGTH } from './types.ts';
 import type { AppShareContext, AppUser, OpenFailure, OpenedAppShare } from './types.ts';
-import { decodeVersionedText, encodeVersionedText } from './versionedText.ts';
+import { decodeVersionedText, encodeVersionedText } from './versioned.ts';
 
 const STORED_SHARE_PREFIX = 'fiducy_stored_';
 const STORED_SHARE_LABEL = 'fiducy stored app share';
@@ -58,7 +58,7 @@ export async function openStoredShare(
   }
 }
 
-// Run over every row after changing the app secret. The previous secret can then be deleted.
+// Run over every row after changing the share secret. The previous secret can then be deleted.
 export async function rotateStoredShare(
   keyring: AppKeyring,
   storedShare: string,

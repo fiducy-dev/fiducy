@@ -7,7 +7,7 @@ import { decodeText, encodeFields, encodeNumber, encodeText, hashBytes } from '.
 import { openSealedBytes, sealToPublicKey } from './seal.ts';
 import { APP_SHARE_FORMAT_VERSION, APP_SHARE_LENGTH } from './types.ts';
 import type { AppShareContext, AppUser, OpenFailure, OpenedAppShare } from './types.ts';
-import { decodeVersionedText, encodeVersionedText } from './versionedText.ts';
+import { decodeVersionedText, encodeVersionedText } from './versioned.ts';
 
 const HANDLE_PREFIX = 'fiducy_handle_';
 const HANDLE_LABEL = 'fiducy handle';

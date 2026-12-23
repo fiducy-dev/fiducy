@@ -21,13 +21,27 @@ export interface OpenedAppShare {
   appShare: Bytes;
 }
 
-// The part of a provider call that the app half is locked to.
+// Limits the enclave applies to a call. They matter most when the page writes the prompt,
+// because then the app server never sees it.
+export interface CallRules {
+  allowedModels?: string[];
+  maximumOutputTokens?: number;
+}
+
+// The call for the AI provider, when the app server writes the prompt.
 export interface ProviderCall {
-  requestId: string;
   method: string;
   // Path and query, for example "/openai/v1/chat/completions".
   target: string;
+  headers: Array<[name: string, value: string]>;
   body: Bytes;
+}
+
+export interface AppHalfContent {
+  appShare: Bytes;
+  rules: CallRules;
+  // Null when the page writes the prompt and sends it with its own half.
+  call: ProviderCall | null;
 }
 
 export type OpenFailure =

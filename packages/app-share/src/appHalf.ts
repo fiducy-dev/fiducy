@@ -1,58 +1,56 @@
 import { fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
 
+import { decodeAppHalfContent, encodeAppHalfContent } from './appHalfContent.ts';
 import type { EnclaveKey } from './enclaveKey.ts';
-import { areBytesEqual, encodeFields, encodeNumber, encodeText, hashBytes } from './encoding.ts';
+import { areBytesEqual, encodeFields, encodeNumber, encodeText } from './encoding.ts';
 import { openSealedBytes, sealToPublicKey } from './seal.ts';
 import type { SealingKeyPair } from './seal.ts';
-import { APP_SHARE_FORMAT_VERSION, APP_SHARE_LENGTH } from './types.ts';
-import type { AppShareContext, OpenFailure, ProviderCall } from './types.ts';
-import { decodeVersionedText, encodeVersionedText } from './versionedText.ts';
+import { APP_SHARE_FORMAT_VERSION } from './types.ts';
+import type { AppHalfContent, AppShareContext, OpenFailure } from './types.ts';
+import { decodeVersionedBytes, encodeVersionedBytes } from './versioned.ts';
 
-const APP_HALF_PREFIX = 'fiducy_app_half_';
 const APP_HALF_LABEL = 'fiducy app half';
 
-// Runs on the app server. Seals the app share to the enclave for one call only: with another
-// request ID, user, record, path or prompt, it doesn't open.
+// Runs on the app server. Everything is sealed together, so nobody between the app server and
+// the enclave can read the prompt, or put another prompt beside this app share.
 export async function sealAppHalf(
   enclaveKey: EnclaveKey,
-  appShare: Bytes,
+  content: AppHalfContent,
   context: AppShareContext,
-  call: ProviderCall
-): Promise<string> {
-  const associatedData = await appHalfAssociatedData(enclaveKey.id, context, call);
-  const sealed = await sealToPublicKey(enclaveKey.publicKey, appShare, associatedData);
-  const fields = [enclaveKey.id, sealed.encapsulatedKey, sealed.ciphertext];
-  return encodeVersionedText(APP_HALF_PREFIX, fields);
+  requestId: string
+): Promise<Bytes> {
+  const secret = encodeAppHalfContent(content);
+  const associatedData = appHalfAssociatedData(enclaveKey.id, context, requestId);
+  const sealed = await sealToPublicKey(enclaveKey.publicKey, secret, associatedData);
+  secret.fill(0);
+  return encodeVersionedBytes([enclaveKey.id, sealed.encapsulatedKey, sealed.ciphertext]);
 }
 
 // Runs in the enclave. The context comes from the user's ticket, so opening the app half also
 // proves that both halves are about the same app, user and record.
 export async function openAppHalf(
   enclaveKeyPair: SealingKeyPair,
-  appHalf: string,
+  appHalf: Bytes,
   context: AppShareContext,
-  call: ProviderCall
-): Promise<Result<Bytes, OpenFailure>> {
-  const decoded = decodeVersionedText(APP_HALF_PREFIX, appHalf);
+  requestId: string
+): Promise<Result<AppHalfContent, OpenFailure>> {
+  const decoded = decodeVersionedBytes(appHalf);
   if (!decoded.ok) return decoded;
   const [keyId, encapsulatedKey, ciphertext, ...extra] = decoded.value;
   if (!keyId || !encapsulatedKey || !ciphertext || extra.length > 0) return fail('malformed');
   if (!areBytesEqual(keyId, enclaveKeyPair.id)) return fail('unknown_key');
 
-  const associatedData = await appHalfAssociatedData(keyId, context, call);
+  const associatedData = appHalfAssociatedData(keyId, context, requestId);
   const sealed = { encapsulatedKey, ciphertext };
   const opened = await openSealedBytes(enclaveKeyPair.privateKey, sealed, associatedData);
   if (!opened.ok) return opened;
-  if (opened.value.length !== APP_SHARE_LENGTH) return fail('malformed');
-  return succeed(opened.value);
+  const content = decodeAppHalfContent(opened.value);
+  opened.value.fill(0);
+  return content ? succeed(content) : fail('malformed');
 }
 
-async function appHalfAssociatedData(
-  keyId: Bytes,
-  context: AppShareContext,
-  call: ProviderCall
-): Promise<Bytes> {
+function appHalfAssociatedData(keyId: Bytes, context: AppShareContext, requestId: string): Bytes {
   return encodeFields([
     encodeText(APP_HALF_LABEL),
     encodeNumber(APP_SHARE_FORMAT_VERSION),
@@ -60,9 +58,6 @@ async function appHalfAssociatedData(
     encodeText(context.appId),
     encodeText(context.userId),
     encodeText(context.recordId),
-    encodeText(call.requestId),
-    encodeText(call.method),
-    encodeText(call.target),
-    await hashBytes(call.body)
+    encodeText(requestId)
   ]);
 }

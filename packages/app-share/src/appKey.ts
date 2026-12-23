@@ -4,12 +4,13 @@ import { areBytesEqual, decodeBase64URL, encodeBase64URL, encodeText } from './e
 import { KEY_PAIR_SEED_LENGTH, createKeyPairFromSeed } from './seal.ts';
 import type { SealingKeyPair } from './seal.ts';
 
-const APP_SECRET_LENGTH = 32;
-const APP_SECRET_PREFIX = 'fiducy_app_secret_key_';
+const SHARE_SECRET_LENGTH = 32;
+const SHARE_SECRET_PREFIX = 'fiducy_share_secret_';
 const KEY_PAIR_LABEL = 'fiducy app key pair v1';
 const STORAGE_KEY_LABEL = 'fiducy app storage key v1';
 
-// Everything the app server derives from its one secret.
+// Everything the app server derives from its share secret. This is not the app secret that apps
+// send to Fiducy with each call: Fiducy must never see the share secret.
 export interface AppKey extends SealingKeyPair {
   // Locks app shares in the app's own database. Symmetric, so a stolen database stays safe
   // even from a quantum computer.
@@ -22,9 +23,9 @@ export interface AppKeyring {
   previous: AppKey[];
 }
 
-export function generateAppSecret(): string {
-  const secret = crypto.getRandomValues(new Uint8Array(APP_SECRET_LENGTH));
-  return `${APP_SECRET_PREFIX}${encodeBase64URL(secret)}`;
+export function generateShareSecret(): string {
+  const secret = crypto.getRandomValues(new Uint8Array(SHARE_SECRET_LENGTH));
+  return `${SHARE_SECRET_PREFIX}${encodeBase64URL(secret)}`;
 }
 
 export async function loadAppKeyring(
@@ -48,7 +49,7 @@ export function findAppKey({ current, previous }: AppKeyring, keyId: Bytes): App
 }
 
 async function deriveAppKey(secretText: string): Promise<AppKey> {
-  const secret = parseAppSecret(secretText);
+  const secret = parseShareSecret(secretText);
   const material = await crypto.subtle.importKey('raw', secret, 'HKDF', false, [
     'deriveBits',
     'deriveKey'
@@ -70,12 +71,14 @@ async function deriveAppKey(secretText: string): Promise<AppKey> {
   return { ...(await createKeyPairFromSeed(new Uint8Array(seed))), storageKey };
 }
 
-function parseAppSecret(secretText: string): Bytes {
-  const isAppSecret = secretText.startsWith(APP_SECRET_PREFIX);
-  const secret = isAppSecret ? decodeBase64URL(secretText.slice(APP_SECRET_PREFIX.length)) : null;
-  if (secret?.length !== APP_SECRET_LENGTH) {
+function parseShareSecret(secretText: string): Bytes {
+  const isShareSecret = secretText.startsWith(SHARE_SECRET_PREFIX);
+  const secret = isShareSecret
+    ? decodeBase64URL(secretText.slice(SHARE_SECRET_PREFIX.length))
+    : null;
+  if (secret?.length !== SHARE_SECRET_LENGTH) {
     // Never put the value itself in the message: it would end up in logs.
-    throw new Error(`The app secret key must be ${APP_SECRET_PREFIX} followed by 32 bytes`);
+    throw new Error(`The share secret must be ${SHARE_SECRET_PREFIX} followed by 32 bytes`);
   }
   return secret;
 }
