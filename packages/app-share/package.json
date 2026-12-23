@@ -1,0 +1,22 @@
+{
+  "name": "@fiducy/app-share",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The app's share of a Fiducy data key: receiving it, storing it and sending it with a call",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "bun": "./src/index.ts"
+    },
+    "./enclave": {
+      "bun": "./src/enclave.ts"
+    }
+  },
+  "dependencies": {
+    "@fiducy/core": "workspace:*",
+    "@hpke/core": "1.10.1",
+    "@hpke/hybridkem-x-wing": "0.7.1"
+  }
+}
