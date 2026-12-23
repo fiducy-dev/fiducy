@@ -2,8 +2,9 @@ import { fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
 
 import { decodeBase64URL, decodeFields, encodeBase64URL } from './encoding.ts';
-import { areBytesEqual, encodeFields, encodeNumber } from './encoding.ts';
+import { areBytesEqual, encodeFields, encodeNumber, encodeText } from './encoding.ts';
 import { APP_SHARE_FORMAT_VERSION } from './types.ts';
+import type { AppShareContext } from './types.ts';
 
 type DecodeFailure = 'malformed' | 'unsupported_version';
 
@@ -28,4 +29,15 @@ export function encodeVersionedText(prefix: string, fields: readonly Bytes[]): s
 export function decodeVersionedText(prefix: string, text: string): Result<Bytes[], DecodeFailure> {
   const bytes = text.startsWith(prefix) ? decodeBase64URL(text.slice(prefix.length)) : null;
   return bytes ? decodeVersionedBytes(bytes) : fail('malformed');
+}
+
+// What every locked item is tied to. The label keeps one kind of item from being opened as another.
+export function encodeAssociatedData(
+  label: string,
+  keyId: Bytes,
+  { appId, userId, recordId }: AppShareContext,
+  requestId = ''
+): Bytes {
+  const ids = [appId, userId, recordId, requestId].map(encodeText);
+  return encodeFields([encodeText(label), encodeNumber(APP_SHARE_FORMAT_VERSION), keyId, ...ids]);
 }

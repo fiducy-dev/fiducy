@@ -3,11 +3,11 @@ import type { Bytes, Result } from '@fiducy/core';
 
 import { findAppKey } from './appKey.ts';
 import type { AppKeyring } from './appKey.ts';
-import { decodeText, encodeFields, encodeNumber, encodeText } from './encoding.ts';
+import { decodeText, encodeText } from './encoding.ts';
 import { openHandle } from './handle.ts';
-import { APP_SHARE_FORMAT_VERSION, APP_SHARE_LENGTH, NONCE_LENGTH } from './types.ts';
+import { APP_SHARE_LENGTH, NONCE_LENGTH } from './types.ts';
 import type { AppShareContext, AppUser, OpenFailure, OpenedAppShare } from './types.ts';
-import { decodeVersionedText, encodeVersionedText } from './versioned.ts';
+import { decodeVersionedText, encodeAssociatedData, encodeVersionedText } from './versioned.ts';
 
 const STORED_SHARE_PREFIX = 'fiducy_stored_';
 const STORED_SHARE_LABEL = 'fiducy stored app share';
@@ -47,7 +47,7 @@ export async function openStoredShare(
   if (!appKey) return fail('unknown_key');
 
   const recordId = decodeText(encodedRecordId);
-  const additionalData = storedShareAssociatedData(keyId, { ...user, recordId });
+  const additionalData = encodeAssociatedData(STORED_SHARE_LABEL, keyId, { ...user, recordId });
   try {
     const algorithm = { name: 'AES-GCM', iv: nonce, additionalData };
     const appShare = await crypto.subtle.decrypt(algorithm, appKey.storageKey, ciphertext);
@@ -59,6 +59,8 @@ export async function openStoredShare(
 }
 
 // Run over every row after changing the share secret. The previous secret can then be deleted.
+// Save the result only if the row still holds the old value, or a key the user replaced in the
+// meantime is overwritten.
 export async function rotateStoredShare(
   keyring: AppKeyring,
   storedShare: string,
@@ -75,21 +77,13 @@ async function storeAppShare(
   user: AppUser
 ): Promise<AcceptedHandle> {
   const nonce = crypto.getRandomValues(new Uint8Array(NONCE_LENGTH));
-  const additionalData = storedShareAssociatedData(current.id, { ...user, recordId });
+  const additionalData = encodeAssociatedData(STORED_SHARE_LABEL, current.id, {
+    ...user,
+    recordId
+  });
   const algorithm = { name: 'AES-GCM', iv: nonce, additionalData };
   const ciphertext = await crypto.subtle.encrypt(algorithm, current.storageKey, appShare);
   appShare.fill(0);
   const fields = [current.id, encodeText(recordId), nonce, new Uint8Array(ciphertext)];
   return { recordId, storedShare: encodeVersionedText(STORED_SHARE_PREFIX, fields) };
-}
-
-function storedShareAssociatedData(keyId: Bytes, context: AppShareContext): Bytes {
-  return encodeFields([
-    encodeText(STORED_SHARE_LABEL),
-    encodeNumber(APP_SHARE_FORMAT_VERSION),
-    keyId,
-    encodeText(context.appId),
-    encodeText(context.userId),
-    encodeText(context.recordId)
-  ]);
 }

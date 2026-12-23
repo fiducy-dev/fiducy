@@ -3,11 +3,11 @@ import type { Bytes, Result } from '@fiducy/core';
 
 import { findAppKey } from './appKey.ts';
 import type { AppKeyring } from './appKey.ts';
-import { decodeText, encodeFields, encodeNumber, encodeText, hashBytes } from './encoding.ts';
+import { decodeText, encodeText, hashBytes } from './encoding.ts';
 import { openSealedBytes, sealToPublicKey } from './seal.ts';
-import { APP_SHARE_FORMAT_VERSION, APP_SHARE_LENGTH } from './types.ts';
+import { APP_SHARE_LENGTH } from './types.ts';
 import type { AppShareContext, AppUser, OpenFailure, OpenedAppShare } from './types.ts';
-import { decodeVersionedText, encodeVersionedText } from './versioned.ts';
+import { decodeVersionedText, encodeAssociatedData, encodeVersionedText } from './versioned.ts';
 
 const HANDLE_PREFIX = 'fiducy_handle_';
 const HANDLE_LABEL = 'fiducy handle';
@@ -23,7 +23,7 @@ export async function sealHandle(
     throw new Error(`App share must be ${APP_SHARE_LENGTH} bytes, got ${appShare.length}`);
   }
   const keyId = await hashBytes(appPublicKey);
-  const associatedData = handleAssociatedData(keyId, context);
+  const associatedData = encodeAssociatedData(HANDLE_LABEL, keyId, context);
   const sealed = await sealToPublicKey(appPublicKey, appShare, associatedData);
   return encodeVersionedText(HANDLE_PREFIX, [
     keyId,
@@ -51,21 +51,10 @@ export async function openHandle(
   if (!appKey) return fail('unknown_key');
 
   const recordId = decodeText(encodedRecordId);
-  const associatedData = handleAssociatedData(keyId, { ...user, recordId });
+  const associatedData = encodeAssociatedData(HANDLE_LABEL, keyId, { ...user, recordId });
   const sealed = { encapsulatedKey, ciphertext };
   const opened = await openSealedBytes(appKey.privateKey, sealed, associatedData);
   if (!opened.ok) return opened;
   if (opened.value.length !== APP_SHARE_LENGTH) return fail('malformed');
   return succeed({ recordId, appShare: opened.value });
-}
-
-function handleAssociatedData(keyId: Bytes, context: AppShareContext): Bytes {
-  return encodeFields([
-    encodeText(HANDLE_LABEL),
-    encodeNumber(APP_SHARE_FORMAT_VERSION),
-    keyId,
-    encodeText(context.appId),
-    encodeText(context.userId),
-    encodeText(context.recordId)
-  ]);
 }

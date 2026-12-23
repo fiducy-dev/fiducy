@@ -3,12 +3,11 @@ import type { Bytes, Result } from '@fiducy/core';
 
 import { decodeAppHalfContent, encodeAppHalfContent } from './appHalfContent.ts';
 import type { EnclaveKey } from './enclaveKey.ts';
-import { areBytesEqual, encodeFields, encodeNumber, encodeText } from './encoding.ts';
+import { areBytesEqual } from './encoding.ts';
 import { openSealedBytes, sealToPublicKey } from './seal.ts';
 import type { SealingKeyPair } from './seal.ts';
-import { APP_SHARE_FORMAT_VERSION } from './types.ts';
 import type { AppHalfContent, AppShareContext, OpenFailure } from './types.ts';
-import { decodeVersionedBytes, encodeVersionedBytes } from './versioned.ts';
+import { decodeVersionedBytes, encodeAssociatedData, encodeVersionedBytes } from './versioned.ts';
 
 const APP_HALF_LABEL = 'fiducy app half';
 
@@ -21,7 +20,7 @@ export async function sealAppHalf(
   requestId: string
 ): Promise<Bytes> {
   const secret = encodeAppHalfContent(content);
-  const associatedData = appHalfAssociatedData(enclaveKey.id, context, requestId);
+  const associatedData = encodeAssociatedData(APP_HALF_LABEL, enclaveKey.id, context, requestId);
   const sealed = await sealToPublicKey(enclaveKey.publicKey, secret, associatedData);
   secret.fill(0);
   return encodeVersionedBytes([enclaveKey.id, sealed.encapsulatedKey, sealed.ciphertext]);
@@ -41,23 +40,11 @@ export async function openAppHalf(
   if (!keyId || !encapsulatedKey || !ciphertext || extra.length > 0) return fail('malformed');
   if (!areBytesEqual(keyId, enclaveKeyPair.id)) return fail('unknown_key');
 
-  const associatedData = appHalfAssociatedData(keyId, context, requestId);
+  const associatedData = encodeAssociatedData(APP_HALF_LABEL, keyId, context, requestId);
   const sealed = { encapsulatedKey, ciphertext };
   const opened = await openSealedBytes(enclaveKeyPair.privateKey, sealed, associatedData);
   if (!opened.ok) return opened;
   const content = decodeAppHalfContent(opened.value);
   opened.value.fill(0);
   return content ? succeed(content) : fail('malformed');
-}
-
-function appHalfAssociatedData(keyId: Bytes, context: AppShareContext, requestId: string): Bytes {
-  return encodeFields([
-    encodeText(APP_HALF_LABEL),
-    encodeNumber(APP_SHARE_FORMAT_VERSION),
-    keyId,
-    encodeText(context.appId),
-    encodeText(context.userId),
-    encodeText(context.recordId),
-    encodeText(requestId)
-  ]);
 }

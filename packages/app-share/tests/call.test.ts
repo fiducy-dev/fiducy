@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, it, setSystemTime } from 'bun:test';
 
 import { verifyGatewayWithRoot } from '../../core/src/attestation/gateway.ts';
 import { TEST_ROOT_FINGERPRINT } from '../../core/tests/attestation/buildDocument.ts';
@@ -246,6 +246,14 @@ describe('the fetch given to a provider SDK', () => {
     await expect(sendPrompt(providerFetch)).rejects.toThrow('one call');
   });
 
+  it('tells provider SDKs not to retry, so the real error is not hidden', async () => {
+    const { storedShare } = await connectKey();
+    const refused = await sendPrompt(createFetch(storedShare, createRequestId()));
+    expect(refused.status).toBe(408);
+    expect(refused.headers.get('x-should-retry')).toBe('false');
+    expect(await refused.json()).toEqual({ message: 'no-user-half' });
+  });
+
   it('refuses other hosts and malformed request IDs', async () => {
     const { storedShare } = await connectKey();
     const elsewhere = createFetch(storedShare, createRequestId());
@@ -302,6 +310,19 @@ describe('checking the enclave', () => {
     await enclave.restart();
     expect(await Promise.all([call(), call(), call()])).toEqual([200, 200, 200]);
     expect(await enclaveKeys.read()).not.toEqual(before);
+  });
+
+  it('checks the enclave again after an hour', async () => {
+    const enclaveKeys = readEnclaveKeys();
+    const before = await enclaveKeys.read();
+    try {
+      setSystemTime(Date.now() + 59 * 60 * 1000);
+      expect(await enclaveKeys.read()).toBe(before);
+      setSystemTime(Date.now() + 2 * 60 * 1000);
+      expect(await enclaveKeys.read()).not.toBe(before);
+    } finally {
+      setSystemTime();
+    }
   });
 
   it('tries again after a failed check instead of remembering the failure', async () => {

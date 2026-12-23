@@ -27,7 +27,6 @@ export interface AppHalfInput {
   // Made by the page, which sends the same ID to the enclave with its ticket.
   requestId: string;
   rules: CallRules;
-  signal?: AbortSignal;
 }
 
 export type ProviderFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
@@ -52,31 +51,39 @@ export function createProviderFetch(input: AppHalfInput): ProviderFetch {
     const headers = [...request.headers].filter(([name]) => !APP_SECRET_HEADERS.includes(name));
     const body = new Uint8Array(await request.arrayBuffer());
     const call = { method: request.method, target: `${url.pathname}${url.search}`, headers, body };
-    return sendAppHalf({ ...input, signal: request.signal }, call);
+    return forbidRetry(await sendAppHalf(input, call, request.signal));
   };
 }
 
 // For apps whose page writes the prompt: the server only adds its app share and rules, and the
 // enclave streams the answer to the page.
-export async function sendAppHalfWithoutPrompt(input: AppHalfInput): Promise<Response> {
+export async function sendAppHalfWithoutPrompt(
+  input: AppHalfInput,
+  signal?: AbortSignal
+): Promise<Response> {
   requireRequestId(input.requestId);
-  return sendAppHalf(input, null);
+  return sendAppHalf(input, null, signal);
 }
 
-async function sendAppHalf(input: AppHalfInput, call: ProviderCall | null): Promise<Response> {
-  const first = await sealAndSend(input, call);
+async function sendAppHalf(
+  input: AppHalfInput,
+  call: ProviderCall | null,
+  signal?: AbortSignal
+): Promise<Response> {
+  const first = await sealAndSend(input, call, signal);
   if (first.response.headers.get(GATEWAY_ERROR_HEADER) !== UNKNOWN_ENCLAVE_KEY_ERROR) {
     return first.response;
   }
   // The enclave restarted and has a new key. It refused before using up the request ID.
   await first.response.body?.cancel();
   await input.enclaveKeys.forget(first.enclaveKeyId);
-  return (await sealAndSend(input, call)).response;
+  return (await sealAndSend(input, call, signal)).response;
 }
 
 async function sealAndSend(
   input: AppHalfInput,
-  call: ProviderCall | null
+  call: ProviderCall | null,
+  signal?: AbortSignal
 ): Promise<{ response: Response; enclaveKeyId: Bytes }> {
   const { user, requestId, rules } = input;
   const enclaveKey = await input.enclaveKeys.read();
@@ -97,11 +104,19 @@ async function sealAndSend(
       [REQUEST_ID_HEADER]: requestId
     },
     body: appHalf,
-    signal: input.signal,
+    signal,
     // Following a redirect would send the app half to a server nobody checked.
     redirect: 'error'
   });
   return { response, enclaveKeyId: enclaveKey.value.id };
+}
+
+// OpenAI's and Anthropic's SDKs retry some errors unless this header says no. A retry can't work,
+// because the request ID is used up, and its error would hide the real one.
+function forbidRetry({ body, status, statusText, headers }: Response): Response {
+  const response = new Response(body, { status, statusText, headers });
+  response.headers.set('x-should-retry', 'false');
+  return response;
 }
 
 function requireRequestId(requestId: string): void {
