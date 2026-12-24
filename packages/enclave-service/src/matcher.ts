@@ -7,24 +7,21 @@ export function createHalfMatcher(
 ): HalfMatcher {
   const waitingHalves = new Map<string, WaitingHalf>();
 
-  const waitForOther = (requestID: string, waiting: Omit<WaitingHalf, 'answer'>) =>
+  const waitForOther = (requestID: string, waiting: Omit<WaitingHalf, 'answer' | 'stopWaiting'>) =>
     new Promise<Answers>((resolve) => {
-      const forget = () => {
+      const stopWaiting = () => {
         clearTimeout(timer);
         waiting.signal.removeEventListener('abort', giveUp);
         waitingHalves.delete(requestID);
       };
-      const answer = (answers: Answers) => {
-        forget();
-        resolve(answers);
-      };
       const giveUp = () => {
+        stopWaiting();
         wipeUserShare(waiting.half);
-        answer(refuseBoth('half-missing'));
+        resolve(refuseBoth('half-missing'));
       };
       const timer = setTimeout(giveUp, matchMilliseconds);
       waiting.signal.addEventListener('abort', giveUp);
-      waitingHalves.set(requestID, { ...waiting, answer });
+      waitingHalves.set(requestID, { ...waiting, stopWaiting, answer: resolve });
     });
 
   const answerSafely = async (requestID: string, halves: Halves) => {
@@ -42,7 +39,7 @@ export function createHalfMatcher(
       if (waiting?.side === side) return refuse('request-id-used');
       if (!waiting) return (await waitForOther(requestID, { side, half, signal }))[side];
 
-      waitingHalves.delete(requestID);
+      waiting.stopWaiting();
       const halves = { [side]: half, [waiting.side]: waiting.half } as unknown as Halves;
       const answers = await answerSafely(requestID, halves);
       waiting.answer(answers);
