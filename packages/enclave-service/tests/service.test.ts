@@ -88,7 +88,7 @@ describe('a call', () => {
     });
     for (const isUserFirst of [true, false]) {
       const requestID = createRequestID();
-      const sendUser = () => sendUserHalf(service.connection, { ticket, requestID, call: null });
+      const sendUser = () => service.sendUserHalf({ ticket, requestID, call: null });
       const { target, ...prompt } = createPrompt();
       const providerFetch = createProviderFetch(service.createAppInput(storedShare, requestID));
       const sendApp = () => providerFetch(`${gatewayURL}${target}`, prompt);
