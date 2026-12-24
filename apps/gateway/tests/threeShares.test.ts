@@ -3,6 +3,8 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { acceptHandle, createProviderFetch, registerAppKey } from '@fiducy/app-share';
 import { generateShareSecret, loadAppKeyring } from '@fiducy/app-share';
 import type { AppKeyring } from '@fiducy/app-share';
+import { APP_HALF_ROUTE } from '@fiducy/app-share/enclave';
+import { REQUEST_ID_HEADER } from '@fiducy/enclave-channel';
 import { VAULT_ROUTES, connectKey, createEnclaveKeySource } from '@fiducy/enclave-channel';
 import {
   createRequestID,
@@ -80,6 +82,15 @@ function startSession(appSecret: string) {
   });
 }
 
+async function sendUnreadableHalf(appSecret: string) {
+  const response = await fetch(`${gatewayURL}${APP_HALF_ROUTE}`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${appSecret}`, [REQUEST_ID_HEADER]: createRequestID() },
+    body: 'unreadable'
+  });
+  return response.headers.get('x-fiducy-error');
+}
+
 describe('the gateway with three shares turned on', () => {
   it('waits until the dashboard approves the key of the app', async () => {
     const early = await startSession(APP_SECRET);
@@ -137,11 +148,17 @@ describe('the gateway with three shares turned on', () => {
     await fetch(`${gatewayURL}/attestation?nonce=abc`);
     const { data } = await (await fetch(`${gatewayURL}/enclave-key`)).json();
     const publicKey = decodeBase64URL(data.publicKey) ?? new Uint8Array();
+    expect(publicKey.length).toBe(1216);
     const expected = await hashEnclaveKeyForAttestation(publicKey);
     expect(attestedData).toBe(Buffer.from(expected).toString('base64'));
   });
 
   it('refuses a frozen app', async () => {
     expect((await startSession(FROZEN_SECRET)).status).toBe(401);
+  });
+
+  it("refuses a frozen app's half of a call before it looks inside", async () => {
+    expect(await sendUnreadableHalf(APP_SECRET)).toBe('unknown-enclave-key');
+    expect(await sendUnreadableHalf(FROZEN_SECRET)).toBe('app-not-recognized');
   });
 });

@@ -131,6 +131,7 @@ describe('opening a record', () => {
     const vault = createTestVault({ records });
     const added = await addFirstKey(vault);
     const stored = (await records.read(recordKey(added.context))) ?? '';
+    expect(stored).not.toContain(API_KEY);
     for (const secret of [Buffer.from(API_KEY), added.appShare, added.userShare]) {
       expect(stored).not.toContain(Buffer.from(secret).toString('base64url'));
     }

@@ -25,9 +25,17 @@ describe('building the window site', () => {
     expect(page).toContain(PCR16);
     expect(await Bun.file(`${directory}/static/window.js`).exists()).toBe(true);
     const { routes } = await Bun.file(`${directory}/config.json`).json();
-    const policy = routes[0].headers['content-security-policy'];
-    expect(policy).toContain("frame-ancestors 'none'");
-    expect(policy).toContain('connect-src https://gateway.example;');
+    const styles = /<style>(.*)<\/style>/s.exec(page)?.[1] ?? '';
+    const styleHash = new Bun.CryptoHasher('sha256').update(styles).digest('base64');
+    expect(routes[0].headers['content-security-policy'].split('; ')).toEqual([
+      "default-src 'none'",
+      "script-src 'self'",
+      `style-src 'sha256-${styleHash}'`,
+      'connect-src https://gateway.example',
+      "base-uri 'none'",
+      "form-action 'none'",
+      "frame-ancestors 'none'"
+    ]);
   });
 
   it('refuses to build without an https gateway and both pinned values', () => {

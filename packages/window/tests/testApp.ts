@@ -83,6 +83,7 @@ export async function startTestApp() {
 
   return {
     appURL,
+    configuration,
     received,
     service,
     windowURL,

@@ -31,6 +31,7 @@ describe('accepting a handle', () => {
     expect(accepted.recordID).toBe('record_1');
     const stored = Buffer.from(accepted.storedShare.replace('fiducy_stored_', ''), 'base64url');
     expect(stored.includes(appShare)).toBe(false);
+    expect(keyring.current.storageKey.algorithm).toHaveProperty('length', 256);
 
     const opened = unwrap(await openStoredShare(keyring, accepted.storedShare, user));
     expect(opened).toEqual({ recordID: 'record_1', appShare });

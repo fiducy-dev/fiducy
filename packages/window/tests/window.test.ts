@@ -53,15 +53,27 @@ async function openPopup(button: '#connect' | '#unlock', hasPrf = true): Promise
 
 async function connect(hasPrf = true): Promise<string | null> {
   const popup = await openPopup('#connect', hasPrf);
-  await popup.click('#prepare');
-  await popup.fill('#api-key', API_KEY);
-  await popup.click('#key-form button');
+  await enterKey(popup);
   if (hasPrf) return waitForResult(1).then(() => null);
   await popup.waitForSelector('#code:not([hidden])');
   const recoveryCode = await popup.textContent('#new-code');
   await popup.click('#code-saved');
   await waitForResult(1);
   return recoveryCode;
+}
+
+async function enterKey(popup: Page) {
+  await popup.click('#prepare');
+  await popup.fill('#api-key', API_KEY);
+  await popup.click('#key-form button');
+}
+
+function recordMessages() {
+  return page.evaluateHandle(() => {
+    const messages: unknown[] = [];
+    window.addEventListener('message', ({ data }) => messages.push(data));
+    return messages;
+  });
 }
 
 async function waitForResult(count: number) {
@@ -99,6 +111,60 @@ describe('the Fiducy window', () => {
       expect(result?.ok && traffic.includes(result.value.ticket)).toBe(false);
       expect(traffic).not.toContain(API_KEY);
       expect(app.service.receivedMessages.join('')).not.toContain(API_KEY);
+    },
+    TEST_MILLISECONDS
+  );
+
+  it(
+    'stops before anything can be typed when the enclave runs other code',
+    async () => {
+      app.configuration.enclavePCR0 = '22'.repeat(48);
+      const popup = await openPopup('#connect');
+      await popup.waitForSelector('section:not([hidden]):not(#loading)');
+      expect(await popup.locator('#stopped').isVisible()).toBe(true);
+      expect(await popup.locator('button:visible, input:visible').count()).toBe(0);
+    },
+    TEST_MILLISECONDS
+  );
+
+  it(
+    'sends the app page the named ticket fields and nothing else',
+    async () => {
+      const messages = await recordMessages();
+      await connect();
+      const sent = await messages.jsonValue();
+      expect(sent).toEqual([
+        {
+          type: 'fiducy:done',
+          sessionID: expect.any(String),
+          recordID: expect.any(String),
+          handle: expect.stringMatching(/^fiducy_handle_/),
+          ticket: expect.stringMatching(/^fiducy_ticket_/),
+          ticketID: expect.any(String),
+          expiresAt: expect.any(Number)
+        }
+      ]);
+    },
+    TEST_MILLISECONDS
+  );
+
+  it(
+    'sends nothing to a page on another origin than the session names',
+    async () => {
+      const messages = await recordMessages();
+      const { sessionID } = await app.service.startSession();
+      const [popup] = await Promise.all([
+        page.waitForEvent('popup'),
+        page.evaluate((url) => {
+          window.open(url);
+        }, `${app.windowURL}/#session=${sessionID}`)
+      ]);
+      await addAuthenticator(popup, true);
+      await enterKey(popup);
+      await popup.waitForSelector('#done:not([hidden])');
+      await popup.evaluate(() => window.opener.postMessage('last message', '*'));
+      await page.waitForFunction((received) => received.includes('last message'), messages);
+      expect(await messages.jsonValue()).toEqual(['last message']);
     },
     TEST_MILLISECONDS
   );
