@@ -10,12 +10,11 @@ import { API_KEY, APP_SECRET, OTHER_APP_SECRET, USER, createPrompt } from './tes
 import { readCode, startTestService } from './testService.ts';
 
 const DAY_MILLISECONDS = 24 * 60 * 60 * 1000;
-const MATCH_MILLISECONDS = 1000;
 
 let service: Awaited<ReturnType<typeof startTestService>>;
 
 beforeEach(async () => {
-  service = await startTestService(MATCH_MILLISECONDS);
+  service = await startTestService();
 });
 afterEach(async () => {
   setSystemTime();
@@ -78,26 +77,33 @@ describe('a call', () => {
   });
 
   it('waits for a provider that answers later than the other half may', async () => {
-    const { ticket, storedShare } = await service.connect();
-    const { gatewayURL } = service.connection;
-    service.provider.server.reload({
+    const matchMilliseconds = 300;
+    const slowService = await startTestService(matchMilliseconds);
+    const { connection, provider } = slowService;
+    const { ticket, storedShare } = await slowService.connect();
+    provider.server.reload({
       fetch: async () => {
-        await Bun.sleep(MATCH_MILLISECONDS * 1.5);
+        await Bun.sleep(matchMilliseconds * 1.5);
         return Response.json({ slow: true });
       }
     });
+    const codes = [];
     for (const isUserFirst of [true, false]) {
       const requestID = createRequestID();
-      const sendUser = () => service.sendUserHalf({ ticket, requestID, call: null });
+      const sendUser = () => slowService.sendUserHalf({ ticket, requestID, call: null });
       const { target, ...prompt } = createPrompt();
-      const providerFetch = createProviderFetch(service.createAppInput(storedShare, requestID));
-      const sendApp = () => providerFetch(`${gatewayURL}${target}`, prompt);
+      const providerFetch = createProviderFetch(slowService.createAppInput(storedShare, requestID));
+      const sendApp = () => providerFetch(`${connection.gatewayURL}${target}`, prompt);
       const first = isUserFirst ? sendUser() : sendApp();
       await Bun.sleep(50);
       const answers = await Promise.all([first, isUserFirst ? sendApp() : sendUser()]);
-      expect(answers.map(readCode)).toEqual([null, null]);
-      expect(answers.map(({ status }) => status)).toEqual([200, 200]);
+      codes.push(answers.map((answer) => readCode(answer) ?? answer.status));
     }
+    await slowService.stop();
+    expect(codes).toEqual([
+      [200, 200],
+      [200, 200]
+    ]);
   });
 
   it('keeps calls that run at the same time apart', async () => {
