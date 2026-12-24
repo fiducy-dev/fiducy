@@ -12,11 +12,15 @@
     "@aws-sdk/client-kms": "3.1140.0",
     "@aws-sdk/client-ssm": "3.1140.0",
     "@fiducy/core": "workspace:*",
+    "@fiducy/enclave-channel": "workspace:*",
+    "@fiducy/enclave-service": "workspace:*",
+    "@fiducy/fiducy-share": "workspace:*",
     "@fiducy/providers": "workspace:*",
     "@fiducy/widget": "workspace:*",
     "@smithy/fetch-http-handler": "5.8.0"
   },
   "devDependencies": {
+    "@fiducy/app-share": "workspace:*",
     "@anthropic-ai/sdk": "0.32.1",
     "@fiducy/testing": "workspace:*",
     "@fontsource-variable/geist": "5.3.0",

@@ -38,8 +38,15 @@ Parameters:
     Description: >-
       Create a CloudTrail trail so the alert rules receive API calls. Set to false when the account
       already has a trail that records management events
+  CreateVaultTable:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: >-
+      Create the table of users' wrapped shares. deploy.sh sets it when FIDUCY_WINDOW_ORIGIN is set
 
 Conditions:
+  CreateVaultTable: !Equals [!Ref CreateVaultTable, 'true']
   SendAlerts: !Not [!Equals [!Ref AlertEmail, '']]
   CreateAuditTrail: !And [!Condition SendAlerts, !Equals [!Ref CreateAuditTrail, 'true']]
 
@@ -201,6 +208,26 @@ Resources:
         AttributeName: expiresAt
         Enabled: true
 
+  VaultTable:
+    Type: AWS::DynamoDB::Table
+    Condition: CreateVaultTable
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - { AttributeName: keyID, AttributeType: S }
+      KeySchema:
+        - { AttributeName: keyID, KeyType: HASH }
+      DeletionProtectionEnabled: true
+      PointInTimeRecoverySpecification:
+        PointInTimeRecoveryEnabled: true
+      SSESpecification:
+        SSEEnabled: true
+      TimeToLiveSpecification:
+        AttributeName: expiresAt
+        Enabled: true
+
   # Alerts. The gateway stack's rules match CloudTrail management events, which cost nothing to
   # record once (the trail) and nothing to match (EventBridge), and email this topic. The email is
   # the point: Zeabur learned about its breach from a user, and these are the calls that precede
@@ -323,6 +350,9 @@ Outputs:
     Value: !GetAtt WrappingKey.Arn
   KeysTableName:
     Value: !Ref KeysTable
+  VaultTableName:
+    Condition: CreateVaultTable
+    Value: !Ref VaultTable
   AlertTopicArn:
     Condition: SendAlerts
     Description: Add or remove alert emails here, as the key custodian

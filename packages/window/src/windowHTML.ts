@@ -1,11 +1,12 @@
 import type { WindowConfiguration } from './types.ts';
 
-const STYLES = `
+export const STYLES = `
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px;background:#fff;color:#171717;font:15px/1.5 system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 main{width:100%;max-width:360px}
-section{display:grid;gap:16px;animation:appear .45s ease-out}
+section,form{display:grid;gap:16px}
+section{animation:appear .45s ease-out}
 h1{margin:0;font-size:20px;line-height:1.3;font-weight:600;letter-spacing:-.01em;text-wrap:balance}
 p{margin:0;color:#5e5e5e;text-wrap:pretty}
 label{display:grid;gap:6px;font-size:13px;font-weight:500}
@@ -36,7 +37,7 @@ const SECTIONS = `
 </section>
 <section id="key" hidden>
 <h1>Add your API key</h1>
-<form id="key-form" style="display:grid;gap:16px" autocomplete="off">
+<form id="key-form" autocomplete="off">
 <label>Provider<select id="provider"><option value="openai">OpenAI</option><option value="anthropic">Anthropic</option><option value="gemini">Google Gemini</option><option value="openrouter">OpenRouter</option></select></label>
 <label>API key<input id="api-key" type="password" required spellcheck="false" autocapitalize="off"></label>
 <button>Connect key</button>
@@ -51,7 +52,7 @@ const SECTIONS = `
 </section>
 <section id="recover" hidden>
 <h1>Enter your recovery code</h1>
-<form id="recovery-form" style="display:grid;gap:16px" autocomplete="off">
+<form id="recovery-form" autocomplete="off">
 <label>Recovery code<input id="recovery-code" required spellcheck="false" autocapitalize="characters"></label>
 <button>Unlock</button>
 </form>

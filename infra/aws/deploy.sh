@@ -7,6 +7,8 @@
 #   5. If the image hash (PCR0) and config hash (PCR16) are the ones the KMS key already trusts,
 #      start it. Otherwise stop and print the pin.sh command. Trusting is a human step with MFA.
 # Required env: FIDUCY_CONTROL_PLANE_URL. Optional: FIDUCY_DEMO_URL.
+# FIDUCY_WINDOW_ORIGIN turns three-share keys on. The first time, run it as an admin from a laptop,
+# because it adds a table to the key stack.
 set -euo pipefail
 
 ROTATE_TOKEN=false

@@ -1,7 +1,7 @@
 import { createProviderFetch } from '@fiducy/app-share';
 
 import { USER, createPrompt, startTestService } from '../../enclave-service/tests/testService.ts';
-import { renderWindowHTML } from '../src';
+import { createWindowHeaders, renderWindowHTML } from '../src';
 
 const APP_PAGE = `<!doctype html><button id="connect">Connect</button><button id="unlock">Unlock</button>
 <script type="module" src="/page.js"></script>`;
@@ -17,10 +17,15 @@ async function bundle(file: string, define: Record<string, string>) {
   return (await built.outputs[0]?.text()) ?? '';
 }
 
-function answerPage(pathname: string, page: string, script: string) {
+function answerPage(
+  pathname: string,
+  page: string,
+  script: string,
+  headers: Record<string, string> = {}
+) {
   const isScript = pathname === '/page.js';
   const type = isScript ? 'text/javascript' : 'text/html';
-  return new Response(isScript ? script : page, { headers: { 'content-type': type } });
+  return new Response(isScript ? script : page, { headers: { ...headers, 'content-type': type } });
 }
 
 export async function startTestApp() {
@@ -28,11 +33,12 @@ export async function startTestApp() {
   const { gatewayURL, enclavePCR0, enclavePCR16, rootFingerprint } = service.pageInput;
   const windowScript = await bundle('windowEntry.ts', { TEST_ROOT: rootFingerprint });
   const configuration = { gatewayURL, enclavePCR0, enclavePCR16 };
+  const windowHeaders = await createWindowHeaders({ gatewayURL });
   const windowServer = Bun.serve({
     port: 0,
     fetch: (request) => {
       const html = renderWindowHTML(configuration, '/page.js');
-      return answerPage(new URL(request.url).pathname, html, windowScript);
+      return answerPage(new URL(request.url).pathname, html, windowScript, windowHeaders);
     }
   });
   const windowURL = `http://localhost:${windowServer.port}`;

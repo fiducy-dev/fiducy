@@ -34,6 +34,12 @@ Parameters:
     Description: >-
       Name of the sealed records table, the KeysTableName output of the key stack. deploy.sh
       fills it in
+  VaultTableName:
+    Type: String
+    Default: ''
+    Description: >-
+      Name of the table of users' wrapped shares, the VaultTableName output of the key stack. Empty
+      keeps three-share keys off. deploy.sh fills it in
   AlertTopicArn:
     Type: String
     Default: ''
@@ -46,6 +52,7 @@ Conditions:
   GitHubDeploy: !Equals [!Ref EnableGitHubDeploy, 'true']
   CreateGitHubOIDCProvider: !And [!Condition GitHubDeploy, !Equals [!Ref GitHubOIDCProviderArn, '']]
   SendAlerts: !Not [!Equals [!Ref AlertTopicArn, '']]
+  HasVaultTable: !Not [!Equals [!Ref VaultTableName, '']]
 
 Resources:
   DeployBucket:
@@ -90,6 +97,12 @@ Resources:
               - Effect: Allow
                 Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:UpdateItem]
                 Resource: !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${KeysTableName}'
+              - !If
+                - HasVaultTable
+                - Effect: Allow
+                  Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:UpdateItem]
+                  Resource: !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${VaultTableName}'
+                - !Ref AWS::NoValue
               - Effect: Allow
                 Action: [ssm:GetParameter]
                 Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fiducy/*'
@@ -414,7 +427,9 @@ Resources:
         detail:
           eventName: [DeleteTable, UpdateTable, UpdateContinuousBackups]
           requestParameters:
-            tableName: [!Ref KeysTableName]
+            tableName:
+              - !Ref KeysTableName
+              - !If [HasVaultTable, !Ref VaultTableName, !Ref AWS::NoValue]
       Targets:
         - Id: email
           Arn: !Ref AlertTopicArn

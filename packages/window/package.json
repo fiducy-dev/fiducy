@@ -6,6 +6,9 @@
   "license": "Apache-2.0",
   "type": "module",
   "sideEffects": false,
+  "scripts": {
+    "build:site": "bun scripts/build.ts"
+  },
   "exports": {
     ".": {
       "bun": "./src/index.ts"

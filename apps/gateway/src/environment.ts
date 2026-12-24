@@ -1,4 +1,6 @@
 import { createLocalKeyWrapper } from '@fiducy/core';
+import { KEY_PAIR_SEED_LENGTH, createKeyPairFromSeed } from '@fiducy/enclave-channel';
+import { generateRandomBytes, hashEnclaveKeyForAttestation } from '@fiducy/enclave-channel';
 import { createProviderRegistry } from '@fiducy/providers';
 import { answerMockProviderRequest } from '@fiducy/testing';
 
@@ -21,6 +23,7 @@ import { createRemoteKeyEvents } from './remoteKeyEvents';
 import { createRemoteUsageLedger } from './remoteUsageLedger';
 import { createGateway } from './router';
 import { createMemorySpendCounter } from './spendCounters';
+import { createThreeShareHandler, createVaultFromEnvironment } from './threeShares';
 import { startTlsFront } from './tlsFront';
 import { createTokenBucketRateLimiter } from './tokenBucketRateLimiter';
 
@@ -117,19 +120,37 @@ export async function createGatewayFromEnvironment(): Promise<GatewayRuntime> {
     ? createRemoteUsageLedger({ ...connection, flushIntervalMilliseconds: 5000 })
     : null;
   const keyWrapper = selectKeyWrapper(kms);
+  const appDirectory = connection
+    ? createRemoteAppDirectory({ ...connection, refreshIntervalMilliseconds: 30000 })
+    : await createMemoryAppDirectory(readAppRegistrations());
+  const providerRegistry = createProviderRegistry(
+    mockProviderURL ? { openai: mockProviderURL, anthropic: mockProviderURL } : undefined
+  );
+  const ledger = usageLedger ?? createMemoryUsageLedger();
+  const enclaveKeyPair = await createKeyPairFromSeed(generateRandomBytes(KEY_PAIR_SEED_LENGTH));
+  const windowOrigin = process.env.FIDUCY_WINDOW_ORIGIN;
+  const attestedData = windowOrigin
+    ? await hashEnclaveKeyForAttestation(enclaveKeyPair.publicKey)
+    : undefined;
+  const answerThreeShareRequest = windowOrigin
+    ? createThreeShareHandler({
+        vault: await createVaultFromEnvironment(windowOrigin),
+        enclaveKeyPair,
+        appDirectory,
+        usageLedger: ledger,
+        providerRegistry
+      })
+    : undefined;
   const gateway = createGateway({
+    answerThreeShareRequest,
     keyWrapper,
     keyStore: selectKeyStore(),
     spendCounter: selectSpendCounter(),
     keyEvents: connection ? createRemoteKeyEvents(connection) : undefined,
-    appDirectory: connection
-      ? createRemoteAppDirectory({ ...connection, refreshIntervalMilliseconds: 30000 })
-      : await createMemoryAppDirectory(readAppRegistrations()),
-    usageLedger: usageLedger ?? createMemoryUsageLedger(),
-    providerRegistry: createProviderRegistry(
-      mockProviderURL ? { openai: mockProviderURL, anthropic: mockProviderURL } : undefined
-    ),
-    attest: enclaveAPIURL ? createEnclaverAttestation(enclaveAPIURL) : undefined,
+    appDirectory,
+    usageLedger: ledger,
+    providerRegistry,
+    attest: enclaveAPIURL ? createEnclaverAttestation(enclaveAPIURL, attestedData) : undefined,
     mockProviders: mockProviderURL !== null,
     controlPlaneToken: connection?.gatewayToken,
     rateLimiter: createTokenBucketRateLimiter({

@@ -71,6 +71,7 @@ export const ENCLAVE_CONFIG_FIELDS = [
   'publicHost',
   'region'
 ] as const;
+export const OPTIONAL_ENCLAVE_CONFIG_FIELDS = ['vaultTable', 'windowOrigin'] as const;
 export const NSM_DEVICE_PATH = '/dev/nsm';
 export const NSM_IOCTL_REQUEST = 0xc0200a00;
 export const NSM_RESPONSE_MAXIMUM_BYTES = 0x3000;
