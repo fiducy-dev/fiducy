@@ -156,6 +156,22 @@ describe('the user share in a real browser', () => {
     vault.stop();
   });
 
+  it('never falls back to a device key when the user cancels a second prompt', async () => {
+    const vault = await startTestWindow();
+    const { page, close } = await openWindow(browser, vault.origin, PASSKEY_DEVICE);
+    await page.evaluate(() => {
+      PublicKeyCredential.prototype.getClientExtensionResults = () => ({ prf: { enabled: true } });
+      navigator.credentials.get = () =>
+        Promise.reject(new DOMException('The user cancelled', 'NotAllowedError'));
+    });
+    const connected = await page.evaluate(() => window.connectKey('sk-first'));
+    expect(connected).toEqual({ error: 'user_cancelled', context: null, recoveryCode: null });
+    expect(await page.evaluate(async () => (await window.readDevices()).length)).toBe(0);
+    expect(vault.receivedBodies).toEqual([]);
+    await close();
+    vault.stop();
+  });
+
   it('works without PRF through a device key and a recovery code', async () => {
     const vault = await startTestWindow();
     const device = { hasPrf: false, isUserVerified: true };
