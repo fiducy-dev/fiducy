@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect } from 'bun:test';
 import { it, setSystemTime } from 'bun:test';
 
 import { createProviderFetch, sendAppHalfWithoutPrompt } from '@fiducy/app-share';
-import { connectKey, createRequestID, encodeBase64URL } from '@fiducy/enclave-channel';
 import { encodeText } from '@fiducy/enclave-channel';
+import { connectKey, createRequestID, encodeBase64URL } from '@fiducy/enclave-channel';
 import { VAULT_ROUTES, requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
 import { deleteRecord } from '@fiducy/fiducy-share';
 
