@@ -76,6 +76,36 @@ describe('a call', () => {
     }
   });
 
+  it('waits for a provider that answers later than the other half may', async () => {
+    const matchMilliseconds = 300;
+    const slowService = await startTestService(matchMilliseconds);
+    const { connection, provider } = slowService;
+    const { ticket, storedShare } = await slowService.connect();
+    provider.server.reload({
+      fetch: async () => {
+        await Bun.sleep(matchMilliseconds * 1.5);
+        return Response.json({ slow: true });
+      }
+    });
+    const codes = [];
+    for (const isUserFirst of [true, false]) {
+      const requestID = createRequestID();
+      const sendUser = () => sendUserHalf(connection, { ticket, requestID, call: null });
+      const { target, ...prompt } = createPrompt();
+      const providerFetch = createProviderFetch(slowService.createAppInput(storedShare, requestID));
+      const sendApp = () => providerFetch(`${connection.gatewayURL}${target}`, prompt);
+      const first = isUserFirst ? sendUser() : sendApp();
+      await Bun.sleep(50);
+      const answers = await Promise.all([first, isUserFirst ? sendApp() : sendUser()]);
+      codes.push(answers.map((answer) => readCode(answer) ?? answer.status));
+    }
+    await slowService.stop();
+    expect(codes).toEqual([
+      [200, 200],
+      [200, 200]
+    ]);
+  });
+
   it('keeps calls that run at the same time apart', async () => {
     const [first, second] = [await service.connect(), await service.connect('gemini')];
     const target = '/gemini/v1beta/models/gemini-3:generateContent';

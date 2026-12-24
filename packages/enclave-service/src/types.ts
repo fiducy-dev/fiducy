@@ -111,6 +111,7 @@ export interface WaitingHalf {
   side: Side;
   half: Halves[Side];
   signal: AbortSignal;
+  stopWaiting: () => void;
   answer: (answers: Answers) => void;
 }
 
