@@ -9,6 +9,7 @@ import { createSecureModuleRequest, readAttestationDocument } from '../src/nsm';
 
 import type { ParameterSender } from '../src/types';
 
+const HOST_SCRIPT = `${import.meta.dir}/../../../infra/aws/parent/host.sh`;
 const CONFIG = {
   controlPlaneURL: 'https://dashboard.example.com',
   gatewayTokenCiphertext: 'AQICAHh...',
@@ -22,6 +23,28 @@ function toHex(bytes: Uint8Array): string {
   return Buffer.from(bytes).toString('hex');
 }
 
+async function writeConfigOnHost(settings: Record<string, string>): Promise<string> {
+  const script = await Bun.file(HOST_SCRIPT).text();
+  const [writeFunction] = /^write_enclave_config\(\) \{\n[\s\S]*?^\}$/m.exec(script) ?? [];
+  if (!writeFunction) throw new Error('host.sh has no write_enclave_config');
+  const command = `set -euo pipefail\n${writeFunction}\nwrite_enclave_config "$1" | cat`;
+  const host = Bun.spawn(['bash', '-c', command, 'host.sh', CONFIG.gatewayTokenCiphertext], {
+    env: {
+      PATH: process.env.PATH,
+      CONTROL_PLANE_URL: CONFIG.controlPlaneURL,
+      FIDUCY_KEYS_TABLE: CONFIG.keysTable,
+      FIDUCY_KMS_KEY_ID: CONFIG.kmsKeyID,
+      GATEWAY_HOST: CONFIG.publicHost,
+      AWS_REGION: CONFIG.region,
+      ENCLAVE_CONFIG_FILE: '/dev/stdout',
+      ...settings
+    }
+  });
+  const written = await new Response(host.stdout).text();
+  if ((await host.exited) !== 0) throw new Error('write_enclave_config failed');
+  return written;
+}
+
 describe('enclave config', () => {
   it('accepts a complete config', () => {
     expect(parseEnclaveConfig(JSON.stringify(CONFIG))).toEqual(CONFIG);
@@ -33,6 +56,17 @@ describe('enclave config', () => {
     expect(() => parseEnclaveConfig(JSON.stringify({ ...config, vaultTable: '' }))).toThrow(
       'needs vaultTable'
     );
+  });
+
+  it('is written by host.sh with only the six fields when three shares are off', async () => {
+    const written = await writeConfigOnHost({ FIDUCY_VAULT_TABLE: 'vault' });
+    expect(written).toBe(JSON.stringify(CONFIG));
+    const windowOrigin = 'https://vault.example.com';
+    const withWindow = await writeConfigOnHost({
+      FIDUCY_VAULT_TABLE: 'vault',
+      FIDUCY_WINDOW_ORIGIN: windowOrigin
+    });
+    expect(withWindow).toBe(JSON.stringify({ ...CONFIG, vaultTable: 'vault', windowOrigin }));
   });
 
   it('refuses missing, empty and unknown fields', () => {

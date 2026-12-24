@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from 'bun:test';
 import { setSystemTime } from 'bun:test';
 
+import { succeed } from '@fiducy/core';
+
 import { createMemoryItemStore, deleteRecord, finishRecord, openRecord } from '../src';
 import { startRecord } from '../src';
 import type { ShareWrapper } from '../src';
 import { generateRandomBytes } from '../src/encoding.ts';
+import { SHARE_LENGTH } from '../src/types.ts';
 import { recordKey } from '../src/vaultKeys.ts';
 import { createTestPasskey } from './testPasskey.ts';
 import { API_KEY, addFirstKey, createTestVault, unwrap } from './testVault.ts';
@@ -42,6 +45,18 @@ describe('opening a record', () => {
         });
       }
     }
+  });
+
+  it("does not open with the user's and the app's shares alone", async () => {
+    const vault = createTestVault();
+    const added = await addFirstKey(vault);
+    const emptyShare = new Uint8Array(SHARE_LENGTH);
+    const shareWrapper: ShareWrapper = {
+      ...vault.shareWrapper,
+      unwrap: async () => succeed(emptyShare.slice())
+    };
+    const opened = await openRecord({ ...vault, shareWrapper }, added.context, copyShares(added));
+    expect(opened).toEqual({ ok: false, error: 'wrong_key_or_tampered' });
   });
 
   it('wipes the shares, also when there is no record', async () => {
