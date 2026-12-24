@@ -9,8 +9,9 @@ import {
   decodeBase64URL,
   hashEnclaveKeyForAttestation
 } from '@fiducy/enclave-channel';
-import { encodeBase64URL, requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
+import { encodeBase64URL, requestTicket } from '@fiducy/enclave-channel';
 
+import { sendPageHalf } from '../../../packages/enclave-service/tests/sendPageHalf.ts';
 import { hashSecret } from '../src/hashing';
 
 const APP_SECRET = 'app-secret-one';
@@ -119,6 +120,7 @@ describe('the gateway with three shares turned on', () => {
     if (!issued.ok || !accepted.ok) throw new Error('No ticket or app share');
 
     const requestID = createRequestID();
+    const { ticket } = issued.value;
     const { storedShare } = accepted.value;
     const app = { gatewayURL, enclaveKeys, appSecret: APP_SECRET, keyring, storedShare };
     const providerFetch = createProviderFetch({ ...app, user: USER, requestID, rules: {} });
@@ -127,7 +129,7 @@ describe('the gateway with three shares turned on', () => {
         method: 'POST',
         body: JSON.stringify({ model: 'gpt-5', messages: [] })
       }),
-      sendUserHalf(connection, { ticket: issued.value.ticket, requestID, call: null })
+      sendPageHalf(connection, { ticket, requestID, call: null, pageOrigin: PAGE_ORIGIN })
     ]);
     expect(await answer.text()).toContain('Hello');
     expect(pageAnswer.status).toBe(200);

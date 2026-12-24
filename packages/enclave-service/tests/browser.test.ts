@@ -32,6 +32,7 @@ beforeAll(async () => {
     }
   });
   service = await startTestService(3000);
+  service.allowedOrigins.push(`http://localhost:${pageServer.port}`);
   browser = await chromium.launch();
   page = await browser.newPage();
   await page.goto(`http://localhost:${pageServer.port}`);

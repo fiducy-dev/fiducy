@@ -4,8 +4,8 @@ import type { CallRules } from '@fiducy/app-share';
 import { connectKey, createEnclaveKeySource, createKeyPairFromSeed } from '@fiducy/enclave-channel';
 import { createRequestID, encodeText } from '@fiducy/enclave-channel';
 import { generateRandomBytes, hashEnclaveKeyForAttestation } from '@fiducy/enclave-channel';
-import { requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
-import type { ConnectSession, ProviderCall } from '@fiducy/enclave-channel';
+import { requestTicket } from '@fiducy/enclave-channel';
+import type { ConnectSession, ProviderCall, UserHalfContent } from '@fiducy/enclave-channel';
 import { createLocalSecretSource, createLocalShareWrapper } from '@fiducy/fiducy-share';
 import { createMemoryItemStore } from '@fiducy/fiducy-share';
 import { finishRecord } from '@fiducy/fiducy-share';
@@ -18,13 +18,14 @@ import { TEST_PCR0, TEST_ROOT_FINGERPRINT } from '../../core/tests/attestation/b
 import { buildDocument, buildPayload } from '../../core/tests/attestation/buildDocument.ts';
 import { createAppKeyStore, createEnclaveService, createTicketKeySource } from '../src';
 import type { CallUsage } from '../src';
+import { sendPageHalf } from './sendPageHalf.ts';
 
 export const API_KEY = 'sk-proj-a81fQ7mXv2Lr9Tn4Wd6Hc3Bk8Pz1Ys5Ue0Ji7Ga2Rf9c2e';
 export const APP_SECRET = 'app-secret-sent-to-fiducy';
 export const OTHER_APP_SECRET = 'another-app-secret';
 export const DASHBOARD_TOKEN = 'dashboard-token';
 export const USER = { appID: 'app_1', userID: 'user_1' };
-const PAGE_ORIGIN = 'https://app.example';
+export const PAGE_ORIGIN = 'https://app.example';
 const TEST_PCR16 = '11'.repeat(48);
 const APPS: Record<string, string> = { [APP_SECRET]: 'app_1', [OTHER_APP_SECRET]: 'app_2' };
 
@@ -34,6 +35,7 @@ interface CallOptions {
   body?: object;
   target?: string;
   promptFrom?: 'app' | 'page';
+  pageOrigin?: string | null;
 }
 
 export async function startTestService(matchMilliseconds = 1000) {
@@ -159,16 +161,22 @@ export async function startTestService(matchMilliseconds = 1000) {
     };
   }
 
+  function sendUserHalf(half: UserHalfContent & { requestID: string }) {
+    return sendPageHalf(connection, { ...half, pageOrigin: PAGE_ORIGIN });
+  }
+
   async function call(
     { ticket, storedShare }: { ticket: string; storedShare: string },
-    { requestID = createRequestID(), rules, body, target, promptFrom = 'app' }: CallOptions = {}
+    options: CallOptions = {}
   ) {
+    const { requestID = createRequestID(), rules, body, target } = options;
+    const { promptFrom = 'app', pageOrigin = PAGE_ORIGIN } = options;
     const prompt = createPrompt(body, target);
     const appInput = createAppInput(storedShare, requestID, rules);
     const isFromPage = promptFrom === 'page';
     const pagePrompt = isFromPage ? prompt : null;
     const [user, app] = await Promise.all([
-      sendUserHalf(connection, { ticket, requestID, call: pagePrompt }),
+      sendPageHalf(connection, { ticket, requestID, call: pagePrompt, pageOrigin }),
       isFromPage
         ? sendAppHalfWithoutPrompt(appInput)
         : createProviderFetch(appInput)(`${gatewayURL}${prompt.target}`, prompt)
@@ -194,6 +202,7 @@ export async function startTestService(matchMilliseconds = 1000) {
     provider,
     requestSession,
     receivedMessages,
+    sendUserHalf,
     restart: async () => {
       enclaveKeyPair = await createKeyPairFromSeed(generateRandomBytes(32));
       service = createService();
