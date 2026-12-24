@@ -10,8 +10,8 @@ import { createGatewayFromEnvironment } from '../src/environment';
 
 const THREE_SHARE_REQUESTS = [
   ['GET', ENCLAVE_KEY_ROUTE],
-  ['GET', `/apps/app_1/key`],
-  ['POST', `/apps/app_1/key`],
+  ['GET', '/apps/app_1/key'],
+  ['POST', '/apps/app_1/key'],
   ['DELETE', `/tickets/${'a'.repeat(22)}`],
   ...[SESSIONS_ROUTE, SESSION_ROUTE, CONNECT_ROUTE, TICKET_ROUTE].map((route) => ['POST', route]),
   ...[USER_HALF_ROUTE, APP_HALF_ROUTE].map((route) => ['POST', route]),
