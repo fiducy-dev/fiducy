@@ -44,13 +44,17 @@ explain_leftovers() {
     "Its records cannot be opened once the key is gone. To delete the table:" \
     "aws dynamodb update-table --table-name $1 --no-deletion-protection-enabled" \
     "aws dynamodb delete-table --table-name $1"
+  [ -z "$2" ] || action "Also kept: the table of users' wrapped shares $2. To delete it:" \
+    "aws dynamodb update-table --table-name $2 --no-deletion-protection-enabled" \
+    "aws dynamodb delete-table --table-name $2"
 }
 
 delete_key_stack() {
-  local key_arn topic_arn keys_table steps
+  local key_arn topic_arn keys_table vault_table steps
   key_arn=$(stack_output KeyArn "$KEY_STACK_NAME")
   topic_arn=$(alert_topic_arn)
   keys_table=$(stack_output KeysTableName "$KEY_STACK_NAME")
+  vault_table=$(stack_output VaultTableName "$KEY_STACK_NAME")
   steps=$(custodian_steps_left "$key_arn" "$topic_arn")
   if [ -n "$steps" ]; then
     fail "Keeping $KEY_STACK_NAME: deleting it deletes the custodian role, the only role that may"
@@ -62,7 +66,7 @@ delete_key_stack() {
   fi
   delete_stack "$KEY_STACK_NAME"
   success "Deleted $KEY_STACK_NAME. The KMS key is pending deletion."
-  explain_leftovers "$keys_table"
+  explain_leftovers "$keys_table" "$vault_table"
 }
 
 if stack_exists "$STACK_NAME"; then

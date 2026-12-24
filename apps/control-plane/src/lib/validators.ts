@@ -48,6 +48,10 @@ export const appSettingsUpdateSchema = appSettingsSchema.omit({ recordStorage: t
 
 export const freezeSchema = z.object({ isFrozen: z.boolean() });
 
+export const appKeyApprovalSchema = z.object({
+  fingerprint: z.string().regex(/^[0-9A-F]{4}( [0-9A-F]{4}){7}$/, 'Reload and compare again')
+});
+
 export const usageEventSchema = z.object({
   appID: z.string().min(1),
   keyID: z.string().min(1),

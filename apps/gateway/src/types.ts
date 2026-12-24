@@ -6,10 +6,12 @@ import type { UpdateItemCommandOutput } from '@aws-sdk/client-dynamodb';
 import type { DecryptCommand, EncryptCommand } from '@aws-sdk/client-kms';
 import type { GetParameterCommand, GetParameterCommandOutput } from '@aws-sdk/client-ssm';
 import type { Bytes, KeyWrapper, Result, SealedRecord } from '@fiducy/core';
+import type { SealingKeyPair } from '@fiducy/enclave-channel';
+import type { SecretSource, VaultDependencies } from '@fiducy/fiducy-share';
 import type { ModelPrice, ProviderName, ProviderRegistry } from '@fiducy/providers';
 import type { TokenUsage, UsageOutcome } from '@fiducy/providers';
 
-import type { ENCLAVE_CONFIG_FIELDS } from './constants';
+import type { ENCLAVE_CONFIG_FIELDS, OPTIONAL_ENCLAVE_CONFIG_FIELDS } from './constants';
 
 export type RecordStorage = 'fiducy' | 'app';
 
@@ -66,7 +68,24 @@ export interface UsageLedger {
 
 export type AttestationSource = (nonce: Uint8Array | null) => Promise<Uint8Array | null>;
 
+export interface AttestationInput {
+  publicKey?: Bytes;
+  userData?: Bytes;
+  nonce?: Bytes;
+}
+
+export interface ThreeShareOptions
+  extends Pick<GatewayDependencies, 'appDirectory' | 'usageLedger' | 'providerRegistry'> {
+  vault: VaultDependencies;
+  appKeySecrets: SecretSource;
+  controlPlaneToken?: string;
+  enclaveKeyPair: SealingKeyPair;
+}
+
+export type ThreeShareHandler = (request: Request) => Promise<Response | null>;
+
 export interface GatewayDependencies {
+  answerThreeShareRequest?: ThreeShareHandler;
   keyWrapper: KeyWrapper;
   keyStore: KeyStore;
   appDirectory: AppDirectory;
@@ -232,7 +251,8 @@ export interface TlsFrontOptions extends TlsStateOptions {
 
 export type EnclaveConfigField = (typeof ENCLAVE_CONFIG_FIELDS)[number];
 
-export type EnclaveConfig = Record<EnclaveConfigField, string>;
+export type EnclaveConfig = Record<EnclaveConfigField, string> &
+  Partial<Record<(typeof OPTIONAL_ENCLAVE_CONFIG_FIELDS)[number], string>>;
 
 export interface EnclaveConfigMeasurement {
   digest: Bytes;

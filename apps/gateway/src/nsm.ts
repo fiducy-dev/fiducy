@@ -2,11 +2,12 @@ import { closeSync, openSync } from 'node:fs';
 
 import { FFIType, dlopen, ptr } from 'bun:ffi';
 
-import { encodeCBOR } from '@fiducy/core/attestation';
+import { decodeCBOR, encodeCBOR } from '@fiducy/core/attestation';
 
 import { NSM_DEVICE_PATH, NSM_IOCTL_REQUEST, NSM_RESPONSE_MAXIMUM_BYTES } from './constants';
 
 import type { CBORValue } from '@fiducy/core/attestation';
+import type { AttestationInput } from './types';
 
 function openLibc() {
   return dlopen('libc.so.6', {
@@ -57,4 +58,24 @@ export function extendAndLockPCR(index: number, data: Uint8Array, expected: Uint
     throw new Error(`PCR${index} did not reach the expected value; it was extended before`);
   const locked = sendToSecureModule(createSecureModuleRequest('LockPCR', [['index', index]]));
   if (!sameBytes(locked, encodeCBOR('LockPCR'))) throw new Error(`PCR${index} could not be locked`);
+}
+
+export function readAttestationDocument(response: Uint8Array<ArrayBuffer>) {
+  const decoded = decodeCBOR(response);
+  const attestation = decoded instanceof Map ? decoded.get('Attestation') : null;
+  const document = attestation instanceof Map ? attestation.get('document') : null;
+  if (!(document instanceof Uint8Array)) throw new Error('The secure module gave no attestation');
+  return document;
+}
+
+export function requestAttestation({ publicKey, userData, nonce }: AttestationInput) {
+  return readAttestationDocument(
+    sendToSecureModule(
+      createSecureModuleRequest('Attestation', [
+        ['user_data', userData ?? null],
+        ['nonce', nonce ?? null],
+        ['public_key', publicKey ?? null]
+      ])
+    )
+  );
 }

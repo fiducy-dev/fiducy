@@ -1,3 +1,4 @@
+export { decodeCBOR } from './cbor.ts';
 export { checkGateway } from './checkGateway.ts';
 export { AWS_NITRO_ROOT_FINGERPRINT } from './constants.ts';
 export { encodeCBOR } from './encodeCBOR.ts';

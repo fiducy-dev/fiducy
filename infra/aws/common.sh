@@ -66,6 +66,13 @@ alert_topic_arn() {
   [[ "$arn" != arn:* ]] || echo "$arn"
 }
 
+ensure_vault_table() {
+  [ -n "${FIDUCY_WINDOW_ORIGIN:-}" ] || return 0
+  [ -z "$(stack_output VaultTableName "$KEY_STACK_NAME")" ] || return 0
+  log "Adding the table of users' wrapped shares to $KEY_STACK_NAME"
+  deploy_key_stack CreateVaultTable=true
+}
+
 deploy_stack() {
   local overrides=()
   if ! stack_exists "$STACK_NAME"; then
@@ -81,6 +88,10 @@ deploy_stack() {
       "EnableGitHubDeploy=${FIDUCY_GITHUB_DEPLOY:-true}")
     log "Creating stack $STACK_NAME with AMI $ami"
   fi
+  ensure_vault_table
+  local vault_table
+  vault_table=$(stack_output VaultTableName "$KEY_STACK_NAME")
+  [ -z "$vault_table" ] || overrides+=("VaultTableName=$vault_table")
   apply_template "$STACK_NAME" "$TEMPLATE" ${overrides[@]:+"${overrides[@]}"}
 }
 
@@ -90,6 +101,7 @@ read_stack_outputs() {
   KEY_ARN=$(stack_output KeyArn)
   BUCKET=$(stack_output BucketName)
   KEYS_TABLE=$(stack_output KeysTableName)
+  VAULT_TABLE=$(stack_output VaultTableName "$KEY_STACK_NAME")
   GATEWAY_HOST="${FIDUCY_GATEWAY_HOST:-gw.${PUBLIC_IP//./-}.sslip.io}"
 }
 
@@ -121,11 +133,13 @@ host_environment() {
   jq -cn --arg bucket "$BUCKET" --arg key "$KEY_ARN" --arg ip "$PUBLIC_IP" --arg region "$AWS_REGION" \
     --arg table "$KEYS_TABLE" --arg controlPlane "$CONTROL_PLANE_URL" \
     --arg commit "${RELEASE_COMMIT:-}" --arg gatewayHost "$GATEWAY_HOST" --arg pinnedPCR0 "${PINNED_PCR0:-}" \
-    --arg pinnedPCR16 "${PINNED_PCR16:-}" '
+    --arg pinnedPCR16 "${PINNED_PCR16:-}" --arg vaultTable "$VAULT_TABLE" \
+    --arg windowOrigin "${FIDUCY_WINDOW_ORIGIN:-}" '
     "export AWS_REGION=\($region) FIDUCY_BUCKET=\($bucket) FIDUCY_KMS_KEY_ID=\($key) " +
     "FIDUCY_PUBLIC_IP=\($ip) FIDUCY_KEYS_TABLE=\($table) FIDUCY_CONTROL_PLANE_URL=\($controlPlane) " +
     "FIDUCY_RELEASE_COMMIT=\($commit) FIDUCY_PINNED_PCR0=\($pinnedPCR0) " +
-    "FIDUCY_PINNED_PCR16=\($pinnedPCR16) FIDUCY_GATEWAY_HOST=\($gatewayHost)"'
+    "FIDUCY_PINNED_PCR16=\($pinnedPCR16) FIDUCY_GATEWAY_HOST=\($gatewayHost) " +
+    "FIDUCY_VAULT_TABLE=\($vaultTable) FIDUCY_WINDOW_ORIGIN=\($windowOrigin)"'
 }
 
 host_commands() {

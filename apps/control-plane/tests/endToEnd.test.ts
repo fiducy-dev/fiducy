@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import OpenAI from 'openai';
 import { chromium } from 'playwright';
 
+import { generateShareSecret, loadAppKeyring, registerAppKey } from '@fiducy/app-share';
 import { parseHandle } from '@fiducy/core';
 import { SAMPLE_API_KEY } from '@fiducy/testing';
 import { startStack } from './stack';
@@ -228,6 +229,43 @@ describe('a developer responding to a breach', () => {
     expect(revoked.data).toEqual({ revokedCount: 1, failedCount: 0 });
     expect((await callGateway()).status).toBe(404);
     await page.close();
+  }, 90000);
+});
+
+describe('a developer approving the key of their app server', () => {
+  it('shows the fingerprint the server printed, and no other developer can approve', async () => {
+    const context = await browser.newContext({ deviceScaleFactor: 2 });
+    const page = await context.newPage();
+    await signUp(page, 'keys@chatforge.example');
+    const { appID, appSecret } = await createAppInDashboard(page);
+    const keyring = await loadAppKeyring(generateShareSecret());
+    const input = { gatewayURL: stack.gatewayURL, appID, appSecret, keyring };
+    const registered = await registerAppKey(input);
+    if (!registered.ok) throw new Error(registered.error);
+    const { fingerprint, status } = registered.value;
+    expect(status).toBe('pending');
+
+    const stranger = await browser.newContext();
+    const strangerPage = await stranger.newPage();
+    await signUp(strangerPage, 'stranger@example.com');
+    const strangerStatus = await strangerPage.evaluate(
+      async ([id, body]) => {
+        const headers = { 'content-type': 'application/json' };
+        const init = { method: 'POST', headers, body };
+        return (await fetch(`/api/apps/${id}/app-key`, init)).status;
+      },
+      [appID, JSON.stringify({ fingerprint })] as const
+    );
+    expect(strangerStatus).toBe(404);
+    await stranger.close();
+
+    await page.goto(`${stack.controlPlaneURL}/dashboard/${appID}?tab=settings`);
+    await page.getByText(fingerprint).waitFor({ timeout: 30000 });
+    await page.getByRole('button', { name: 'Approve key' }).click();
+    await page.getByText('Approved just now').waitFor({ timeout: 30000 });
+    expect(await page.getByRole('button', { name: 'Approve key' }).count()).toBe(0);
+    expect(await registerAppKey(input)).toMatchObject({ value: { status: 'approved' } });
+    await context.close();
   }, 90000);
 });
 
