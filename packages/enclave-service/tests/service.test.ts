@@ -2,10 +2,13 @@ import { afterEach, beforeEach, describe, expect } from 'bun:test';
 import { it, setSystemTime } from 'bun:test';
 
 import { createProviderFetch, sendAppHalfWithoutPrompt } from '@fiducy/app-share';
+import { encodeText } from '@fiducy/enclave-channel';
 import { connectKey, createRequestID, encodeBase64URL } from '@fiducy/enclave-channel';
 import { VAULT_ROUTES, requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
 import { deleteRecord } from '@fiducy/fiducy-share';
 
+import { createTicketKeySource } from '../src';
+import { currentTicketPeriod } from '../src/ticketKey.ts';
 import { API_KEY, APP_SECRET, OTHER_APP_SECRET, USER, createPrompt } from './testService.ts';
 import { readCode, startTestService } from './testService.ts';
 
@@ -173,6 +176,13 @@ describe('a call that must fail', () => {
     expectBothRefused(await service.call(key), 'ticket-revoked');
   });
 
+  it('refuses a revoked ticket until the ticket would have ended', async () => {
+    const key = await service.connect();
+    await deleteTicket(key.ticketID, APP_SECRET);
+    setSystemTime(key.expiresAt - 60_000);
+    expectBothRefused(await service.call(key), 'ticket-revoked');
+  });
+
   it('refuses a deleted key at once', async () => {
     const key = await service.connect();
     await deleteRecord(service.vault, { ...USER, recordID: key.recordID });
@@ -322,6 +332,25 @@ describe('connecting and unlocking', () => {
     setSystemTime(Date.now() + 16 * 60 * 1000);
     const expired = await connectKey(service.connection, session, 'openai', API_KEY);
     expect(expired).toEqual({ ok: false, error: 'session-not-found' });
+  });
+});
+
+describe('the key that locks tickets', () => {
+  async function encryptWithCurrentKey() {
+    const { records, shareWrapper } = service.vault;
+    const source = createTicketKeySource(records, shareWrapper);
+    const ticketKey = await source.read(currentTicketPeriod());
+    if (!ticketKey.ok) throw new Error(ticketKey.error);
+    const algorithm = { name: 'AES-GCM', iv: new Uint8Array(12) };
+    const encrypted = await crypto.subtle.encrypt(algorithm, ticketKey.value, encodeText('same'));
+    return encodeBase64URL(new Uint8Array(encrypted));
+  }
+
+  it('stays the same within a week and is another one the week after', async () => {
+    const first = await encryptWithCurrentKey();
+    expect(await encryptWithCurrentKey()).toBe(first);
+    setSystemTime(Date.now() + 7 * DAY_MILLISECONDS);
+    expect(await encryptWithCurrentKey()).not.toBe(first);
   });
 });
 
