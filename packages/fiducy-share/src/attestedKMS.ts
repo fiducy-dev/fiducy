@@ -2,7 +2,9 @@ import { DecryptCommand, KMSClient } from '@aws-sdk/client-kms';
 import type {
   DecryptCommandOutput,
   EncryptCommand,
-  EncryptCommandOutput
+  EncryptCommandOutput,
+  GenerateDataKeyWithoutPlaintextCommand,
+  GenerateDataKeyWithoutPlaintextCommandOutput
 } from '@aws-sdk/client-kms';
 import { FetchHttpHandler } from '@smithy/fetch-http-handler';
 
@@ -52,8 +54,12 @@ export async function createAttestedKMSClient({
 
   function send(command: DecryptCommand): Promise<DecryptCommandOutput>;
   function send(command: EncryptCommand): Promise<EncryptCommandOutput>;
-  function send(command: DecryptCommand | EncryptCommand) {
-    return command instanceof DecryptCommand ? decrypt(command) : client.send(command);
+  function send(
+    command: GenerateDataKeyWithoutPlaintextCommand
+  ): Promise<GenerateDataKeyWithoutPlaintextCommandOutput>;
+  function send(command: DecryptCommand | EncryptCommand | GenerateDataKeyWithoutPlaintextCommand) {
+    if (command instanceof DecryptCommand) return decrypt(command);
+    return client.send(command as EncryptCommand);
   }
   return { send };
 }

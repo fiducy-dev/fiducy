@@ -2,11 +2,12 @@ import { acceptHandle, createProviderFetch, exportAppPublicKey } from '@fiducy/a
 import { generateShareSecret, loadAppKeyring, sendAppHalfWithoutPrompt } from '@fiducy/app-share';
 import type { CallRules } from '@fiducy/app-share';
 import { connectKey, createEnclaveKeySource, createKeyPairFromSeed } from '@fiducy/enclave-channel';
-import { createRequestID, decodeBase64URL, encodeText } from '@fiducy/enclave-channel';
+import { createRequestID, encodeText } from '@fiducy/enclave-channel';
 import { generateRandomBytes, hashEnclaveKeyForAttestation } from '@fiducy/enclave-channel';
 import { requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
 import type { ConnectSession, ProviderCall } from '@fiducy/enclave-channel';
-import { createLocalShareWrapper, createMemoryItemStore } from '@fiducy/fiducy-share';
+import { createLocalSecretSource, createLocalShareWrapper } from '@fiducy/fiducy-share';
+import { createMemoryItemStore } from '@fiducy/fiducy-share';
 import { finishRecord } from '@fiducy/fiducy-share';
 import type { VaultDependencies } from '@fiducy/fiducy-share';
 import { createProviderRegistry } from '@fiducy/providers';
@@ -15,12 +16,13 @@ import { startMockProvider } from '@fiducy/testing';
 import { verifyGatewayWithRoot } from '../../core/src/attestation/gateway.ts';
 import { TEST_PCR0, TEST_ROOT_FINGERPRINT } from '../../core/tests/attestation/buildDocument.ts';
 import { buildDocument, buildPayload } from '../../core/tests/attestation/buildDocument.ts';
-import { createEnclaveService, createTicketKeySource } from '../src';
+import { createAppKeyStore, createEnclaveService, createTicketKeySource } from '../src';
 import type { CallUsage } from '../src';
 
 export const API_KEY = 'sk-proj-a81fQ7mXv2Lr9Tn4Wd6Hc3Bk8Pz1Ys5Ue0Ji7Ga2Rf9c2e';
 export const APP_SECRET = 'app-secret-sent-to-fiducy';
 export const OTHER_APP_SECRET = 'another-app-secret';
+export const DASHBOARD_TOKEN = 'dashboard-token';
 export const USER = { appID: 'app_1', userID: 'user_1' };
 const PAGE_ORIGIN = 'https://app.example';
 const TEST_PCR16 = '11'.repeat(48);
@@ -48,6 +50,8 @@ export async function startTestService(matchMilliseconds = 1000) {
     windowOrigin: 'https://vault.fiducy.example'
   };
   const keyring = await loadAppKeyring(generateShareSecret());
+  const secrets = createLocalSecretSource(generateRandomBytes(32), 'app-key-check');
+  await createAppKeyStore(items, secrets).approve(USER.appID, exportAppPublicKey(keyring));
   const registry = createProviderRegistry({ openai: provider.baseURL, gemini: provider.baseURL });
 
   let enclaveKeyPair = await createKeyPairFromSeed(generateRandomBytes(32));
@@ -58,11 +62,9 @@ export async function startTestService(matchMilliseconds = 1000) {
       enclaveKeyPair,
       providerRegistry: registry,
       authenticateApp: async (appSecret) => APPS[appSecret] ?? null,
-      readApp: async () => ({
-        name: 'Example app',
-        publicKey: decodeBase64URL(exportAppPublicKey(keyring)) ?? new Uint8Array(),
-        allowedOrigins
-      }),
+      appKeys: createAppKeyStore(items, secrets),
+      isDashboard: (headers) => headers.get('authorization') === `Bearer ${DASHBOARD_TOKEN}`,
+      readApp: async () => ({ name: 'Example app', allowedOrigins }),
       recordUsage: async (call) => {
         usage.push(call);
       },

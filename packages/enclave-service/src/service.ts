@@ -1,11 +1,13 @@
 import { APP_HALF_ROUTE } from '@fiducy/app-share/enclave';
 import { GATEWAY_ERROR_HEADER } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
+import { APP_KEY_CHALLENGE_ROUTE, APP_KEY_ROUTE } from '@fiducy/enclave-channel';
 import { CONNECT_ROUTE, ENCLAVE_KEY_ROUTE, RECORD_ID_HEADER } from '@fiducy/enclave-channel';
 import { REQUEST_ID_HEADER, SESSION_ID_HEADER, TICKET_ROUTE } from '@fiducy/enclave-channel';
 import { SESSIONS_ROUTE, SESSION_ROUTE, USER_HALF_ROUTE } from '@fiducy/enclave-channel';
 import { VAULT_ROUTES, encodeBase64URL } from '@fiducy/enclave-channel';
 
+import { answerAppKeyRoute, answerDashboardRoute } from './appKeyRoutes.ts';
 import { answerCall } from './call.ts';
 import { connectKey, giveTicket } from './connect.ts';
 import { refuse } from './failures.ts';
@@ -19,6 +21,8 @@ const MATCH_MILLISECONDS = 30_000;
 const MAXIMUM_MESSAGE_BYTES = 32 * 1024 * 1024;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{22,64}$/;
 const TICKET_ID_ROUTE_PATTERN = /^\/tickets\/([A-Za-z0-9_-]{22})$/;
+const APP_ID_ROUTE_PATTERN = /^\/apps\/([A-Za-z0-9_-]{1,64})\/key$/;
+const APP_KEY_ROUTES = [APP_KEY_ROUTE, APP_KEY_CHALLENGE_ROUTE];
 const SEALED_ROUTES = [CONNECT_ROUTE, TICKET_ROUTE, USER_HALF_ROUTE];
 const WINDOW_ROUTES: string[] = [SESSION_ROUTE, ...Object.values(VAULT_ROUTES)];
 const BROWSER_ROUTES = [ENCLAVE_KEY_ROUTE, ...SEALED_ROUTES, ...WINDOW_ROUTES];
@@ -52,12 +56,18 @@ async function routeRequest(
   }
   const ticketID = TICKET_ID_ROUTE_PATTERN.exec(pathname)?.[1];
   if (request.method === 'DELETE' && ticketID) return revoke(dependencies, request, ticketID);
+  const appID = APP_ID_ROUTE_PATTERN.exec(pathname)?.[1];
+  if (appID && ['GET', 'POST'].includes(request.method)) {
+    return answerDashboardRoute(dependencies, request, appID);
+  }
+  const isAppKeyRoute = APP_KEY_ROUTES.includes(pathname);
   const isWindowRoute = [SESSIONS_ROUTE, ...WINDOW_ROUTES].includes(pathname);
   const isMessageRoute = isWindowRoute || [...SEALED_ROUTES, APP_HALF_ROUTE].includes(pathname);
-  if (request.method !== 'POST' || !isMessageRoute) return null;
+  if (request.method !== 'POST' || !(isMessageRoute || isAppKeyRoute)) return null;
 
   const message = await readMessage(request);
   if (!message) return refuse('malformed');
+  if (isAppKeyRoute) return answerAppKeyRoute(dependencies, request, pathname, message);
   const sessionID = request.headers.get(SESSION_ID_HEADER) ?? '';
   if (isWindowRoute) {
     return answerWindowRoute(dependencies, request, pathname, sessionID, message);

@@ -1,11 +1,14 @@
-import { decodeBase64URL } from '@fiducy/enclave-channel';
-import { createEnclaveService, createTicketKeySource } from '@fiducy/enclave-service';
+import { createAppKeyStore, createEnclaveService } from '@fiducy/enclave-service';
+import { createTicketKeySource } from '@fiducy/enclave-service';
 import type { RegisteredApp as ThreeShareApp } from '@fiducy/enclave-service';
 import { createAttestedKMSClient, createCachingShareWrapper } from '@fiducy/fiducy-share';
-import { createDynamoItemStore, createKMSShareWrapper } from '@fiducy/fiducy-share';
+import { createDynamoItemStore, createKMSSecretSource } from '@fiducy/fiducy-share';
+import { createKMSShareWrapper, createLocalSecretSource } from '@fiducy/fiducy-share';
 import { createLocalShareWrapper, createMemoryItemStore } from '@fiducy/fiducy-share';
-import type { ShareWrapper, VaultDependencies } from '@fiducy/fiducy-share';
+import type { SecretSource, ShareWrapper } from '@fiducy/fiducy-share';
 
+import { isControlPlaneCall } from './authentication';
+import { APP_KEY_CHECK_PURPOSE } from './constants';
 import { createDynamoClient } from './dynamoKeyStore';
 import { readInstanceRoleCredentials } from './instanceMetadata';
 import { readMasterKey } from './masterKey';
@@ -16,6 +19,8 @@ import type { RegisteredApp, ThreeShareHandler, ThreeShareOptions } from './type
 
 export function createThreeShareHandler({
   vault,
+  appKeySecrets,
+  controlPlaneToken,
   enclaveKeyPair,
   appDirectory,
   usageLedger,
@@ -26,6 +31,8 @@ export function createThreeShareHandler({
     enclaveKeyPair,
     providerRegistry,
     ticketKeys: createTicketKeySource(vault.records, vault.shareWrapper),
+    appKeys: createAppKeyStore(vault.records, appKeySecrets),
+    isDashboard: (headers) => isControlPlaneCall(headers, controlPlaneToken),
     authenticateApp: async (appSecret) => {
       const app = appSecret ? await appDirectory.findAppBySecret(appSecret) : null;
       return app && !app.isFrozen ? app.appID : null;
@@ -42,13 +49,17 @@ export function createThreeShareHandler({
   });
 }
 
-export async function createVaultFromEnvironment(windowOrigin: string): Promise<VaultDependencies> {
-  const shareWrapper = createCachingShareWrapper(await selectShareWrapper());
+export async function createVaultFromEnvironment(
+  windowOrigin: string
+): Promise<Pick<ThreeShareOptions, 'vault' | 'appKeySecrets'>> {
+  const keyService = await selectKeyService();
+  const { appKeySecrets } = keyService;
+  const shareWrapper = createCachingShareWrapper(keyService.shareWrapper);
   const recordsTable = process.env.FIDUCY_KEYS_TABLE;
   const vaultTable = process.env.FIDUCY_VAULT_TABLE;
   if (!recordsTable && !vaultTable) {
     const [records, userItems] = [createMemoryItemStore(), createMemoryItemStore()];
-    return { records, userItems, shareWrapper, windowOrigin };
+    return { vault: { records, userItems, shareWrapper, windowOrigin }, appKeySecrets };
   }
   if (!recordsTable || !vaultTable || recordsTable === vaultTable) {
     throw new Error(
@@ -58,18 +69,30 @@ export async function createVaultFromEnvironment(windowOrigin: string): Promise<
   const client = createDynamoClient(readRegion());
   const records = createDynamoItemStore(client, recordsTable);
   const userItems = createDynamoItemStore(client, vaultTable);
-  return { records, userItems, shareWrapper, windowOrigin };
+  return { vault: { records, userItems, shareWrapper, windowOrigin }, appKeySecrets };
 }
 
-async function selectShareWrapper(): Promise<ShareWrapper> {
+async function selectKeyService(): Promise<{
+  shareWrapper: ShareWrapper;
+  appKeySecrets: SecretSource;
+}> {
   const keyID = process.env.FIDUCY_KMS_KEY_ID;
-  if (!keyID) return createLocalShareWrapper(readMasterKey());
+  if (!keyID) {
+    const masterKey = readMasterKey();
+    return {
+      shareWrapper: createLocalShareWrapper(masterKey),
+      appKeySecrets: createLocalSecretSource(masterKey, APP_KEY_CHECK_PURPOSE)
+    };
+  }
   const client = await createAttestedKMSClient({
     region: readRegion(),
     credentials: readInstanceRoleCredentials,
     attest: async (publicKey) => requestAttestation({ publicKey })
   });
-  return createKMSShareWrapper(client, keyID);
+  return {
+    shareWrapper: createKMSShareWrapper(client, keyID),
+    appKeySecrets: createKMSSecretSource(client, keyID, APP_KEY_CHECK_PURPOSE)
+  };
 }
 
 function readRegion(): string {
@@ -77,7 +100,6 @@ function readRegion(): string {
 }
 
 function toThreeShareApp(app: RegisteredApp | null): ThreeShareApp | null {
-  const publicKey = app?.sharePublicKey ? decodeBase64URL(app.sharePublicKey) : null;
-  if (!app || app.isFrozen || !publicKey) return null;
-  return { name: app.name, allowedOrigins: app.allowedOrigins, publicKey };
+  if (!app || app.isFrozen) return null;
+  return { name: app.name, allowedOrigins: app.allowedOrigins };
 }

@@ -103,6 +103,15 @@ Resources:
                   Action: [dynamodb:GetItem, dynamodb:PutItem, dynamodb:DeleteItem, dynamodb:UpdateItem]
                   Resource: !Sub 'arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${VaultTableName}'
                 - !Ref AWS::NoValue
+              - !If
+                - HasVaultTable
+                - Effect: Allow
+                  Action: kms:GenerateDataKeyWithoutPlaintext
+                  Resource: !Ref KeyArn
+                  Condition:
+                    StringEquals:
+                      kms:EncryptionContext:fiducyPurpose: app-key-check
+                - !Ref AWS::NoValue
               - Effect: Allow
                 Action: [ssm:GetParameter]
                 Resource: !Sub 'arn:aws:ssm:${AWS::Region}:${AWS::AccountId}:parameter/fiducy/*'

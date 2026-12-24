@@ -3,6 +3,10 @@ import { GATEWAY_ERROR_HEADER } from '@fiducy/core';
 import type { Answers, FailureCode } from './types.ts';
 
 const FAILURES: Record<FailureCode, [status: number, message: string]> = {
+  'app-key-changed': [409, 'The key of the app changed in the meantime. Start again'],
+  'app-key-not-approved': [403, 'The owner must approve the key of the app in the dashboard first'],
+  'app-key-not-proven': [403, 'The app server did not prove it holds this key'],
+  'dashboard-not-recognized': [401, 'Only the dashboard can do this'],
   'app-not-recognized': [401, 'The app secret is not valid'],
   'call-failed': [500, 'Something went wrong. Nothing was kept'],
   'endpoint-not-allowed': [403, 'The rules of the app do not allow this endpoint'],

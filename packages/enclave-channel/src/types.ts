@@ -100,3 +100,21 @@ export interface SendUserHalfInput extends UserHalfContent {
   requestID: string;
   signal?: AbortSignal;
 }
+
+export type AppKeyTestName = 'new key' | 'current key';
+
+export interface AppKeyStatus {
+  status: 'approved' | 'pending';
+}
+
+export interface AppKeyChallenge {
+  token: string;
+  newKeyTest: string;
+  currentKeyTest: string | null;
+}
+
+export interface AppKeyAnswers {
+  token: string;
+  newKeyAnswer: string;
+  currentKeyAnswer: string | null;
+}

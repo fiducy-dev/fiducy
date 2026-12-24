@@ -1,3 +1,5 @@
+export { APP_KEY_CHALLENGE_ROUTE, APP_KEY_ROUTE, bindToAppKey } from './appKeyMessages.ts';
+export { createKeyFingerprint } from './appKeyMessages.ts';
 export { connectKey, createRequestID, requestTicket, sendUserHalf } from './client.ts';
 export { ENCLAVE_KEY_ROUTE, createEnclaveKeySource } from './enclaveKey.ts';
 export { hashEnclaveKeyForAttestation } from './enclaveKey.ts';
@@ -18,6 +20,7 @@ export { isSealedTo, openMessage, sealMessage } from './sealedMessage.ts';
 export { SHARE_LENGTH } from './types.ts';
 export { decodeVersionedText, encodeAssociatedData, encodeVersionedText } from './versioned.ts';
 
+export type { AppKeyAnswers, AppKeyChallenge, AppKeyStatus } from './types.ts';
 export type { ConnectSession, ConnectedKey, EnclaveConnection, EnclaveKey } from './types.ts';
 export type { DecodeFailure, EnclaveKeySource, EnclaveKeySourceInput } from './types.ts';
 export type { IssuedTicket, OpenFailure, ProviderCall, SealingKeyPair } from './types.ts';

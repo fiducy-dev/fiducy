@@ -59,7 +59,7 @@ function createEncryptionContext({ appID, recordID }: RecordContext): Record<str
   return { fiducyAppID: appID, fiducyRecordID: recordID };
 }
 
-function toUnwrapShareFailure(error: unknown): UnwrapShareFailure {
+export function toUnwrapShareFailure(error: unknown): UnwrapShareFailure {
   const name = error instanceof Error ? error.name : '';
   if (TAMPERED_ERRORS.includes(name)) return 'wrong_key_or_tampered';
   if (REFUSED_ERRORS.includes(name)) return 'kms_refused';

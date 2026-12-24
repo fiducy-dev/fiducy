@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 
-import { acceptHandle, createProviderFetch, exportAppPublicKey } from '@fiducy/app-share';
+import { acceptHandle, createProviderFetch, registerAppKey } from '@fiducy/app-share';
 import { generateShareSecret, loadAppKeyring } from '@fiducy/app-share';
 import type { AppKeyring } from '@fiducy/app-share';
 import { VAULT_ROUTES, connectKey, createEnclaveKeySource } from '@fiducy/enclave-channel';
@@ -11,7 +11,10 @@ import {
 } from '@fiducy/enclave-channel';
 import { encodeBase64URL, requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
 
+import { hashSecret } from '../src/hashing';
+
 const APP_SECRET = 'app-secret-one';
+const GATEWAY_TOKEN = 'gateway-token';
 const FROZEN_SECRET = 'app-secret-two';
 const PAGE_ORIGIN = 'https://app.example';
 const USER = { appID: 'app_1', userID: 'user_1' };
@@ -19,6 +22,7 @@ const START_MILLISECONDS = 20_000;
 
 let gateway: Bun.Subprocess;
 let enclaveAPI: ReturnType<typeof Bun.serve>;
+let controlPlane: ReturnType<typeof Bun.serve>;
 let gatewayURL: string;
 let keyring: AppKeyring;
 let attestedData = '';
@@ -36,12 +40,13 @@ beforeAll(async () => {
     name: 'Example app',
     monthlyRequestLimitPerKey: 100,
     allowedOrigins: [PAGE_ORIGIN],
-    sharePublicKey: exportAppPublicKey(keyring)
+    revokedKeyIDs: []
   };
   const apps = [
-    { ...app, appID: 'app_1', appSecret: APP_SECRET },
-    { ...app, appID: 'app_2', appSecret: FROZEN_SECRET, isFrozen: true }
+    { ...app, appID: 'app_1', appSecretHash: await hashSecret(APP_SECRET) },
+    { ...app, appID: 'app_2', appSecretHash: await hashSecret(FROZEN_SECRET), isFrozen: true }
   ];
+  controlPlane = Bun.serve({ port: 0, fetch: () => Response.json({ data: apps }) });
   const freePort = Bun.serve({ port: 0, fetch: () => new Response() });
   const { port } = freePort;
   await freePort.stop(true);
@@ -50,7 +55,8 @@ beforeAll(async () => {
     env: {
       PATH: process.env.PATH,
       PORT: String(port),
-      FIDUCY_APPS_JSON: JSON.stringify(apps),
+      FIDUCY_CONTROL_PLANE_URL: `http://localhost:${controlPlane.port}`,
+      FIDUCY_GATEWAY_TOKEN: GATEWAY_TOKEN,
       FIDUCY_ENCLAVE_API_URL: `http://localhost:${enclaveAPI.port}`,
       FIDUCY_GATEWAY_PUBLIC_URL: gatewayURL,
       FIDUCY_MASTER_KEY: encodeBase64URL(crypto.getRandomValues(new Uint8Array(32))),
@@ -63,7 +69,7 @@ beforeAll(async () => {
 }, START_MILLISECONDS);
 afterAll(async () => {
   gateway.kill();
-  await enclaveAPI.stop(true);
+  await Promise.all([enclaveAPI.stop(true), controlPlane.stop(true)]);
 });
 
 function startSession(appSecret: string) {
@@ -75,6 +81,23 @@ function startSession(appSecret: string) {
 }
 
 describe('the gateway with three shares turned on', () => {
+  it('waits until the dashboard approves the key of the app', async () => {
+    const early = await startSession(APP_SECRET);
+    expect(early.headers.get('x-fiducy-error')).toBe('app-key-not-approved');
+    const input = { gatewayURL, appID: USER.appID, appSecret: APP_SECRET, keyring };
+    const registered = await registerAppKey(input);
+    if (!registered.ok) throw new Error(registered.error);
+    expect(registered.value.status).toBe('pending');
+    const { fingerprint } = registered.value;
+    const approved = await fetch(`${gatewayURL}/apps/${USER.appID}/key`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${GATEWAY_TOKEN}` },
+      body: JSON.stringify({ fingerprint })
+    });
+    expect(approved.status).toBe(200);
+    expect(await registerAppKey(input)).toMatchObject({ value: { status: 'approved' } });
+  });
+
   it('connects a key and answers a call through the running server', async () => {
     const enclaveKeys = createEnclaveKeySource({ gatewayURL });
     const connection = { gatewayURL, enclaveKeys };

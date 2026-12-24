@@ -29,6 +29,9 @@
     "zod": "3.25.76"
   },
   "devDependencies": {
+    "@fiducy/app-share": "workspace:*",
+    "@fiducy/enclave-channel": "workspace:*",
+    "@fiducy/fiducy-share": "workspace:*",
     "@farm.js/cli": "0.1.40",
     "@fiducy/core": "workspace:*",
     "@fiducy/providers": "workspace:*",

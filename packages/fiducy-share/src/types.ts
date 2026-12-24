@@ -1,5 +1,9 @@
 import type { DecryptCommand, DecryptCommandOutput, EncryptCommand } from '@aws-sdk/client-kms';
 import type { EncryptCommandOutput, KMSClientConfig } from '@aws-sdk/client-kms';
+import type {
+  GenerateDataKeyWithoutPlaintextCommand,
+  GenerateDataKeyWithoutPlaintextCommandOutput
+} from '@aws-sdk/client-kms';
 
 import type { Bytes, Result } from '@fiducy/core';
 
@@ -135,6 +139,11 @@ export interface ShareWrapper {
   unwrap: (context: RecordContext, wrapped: string) => Promise<Result<Bytes, UnwrapShareFailure>>;
 }
 
+export interface SecretSource {
+  create: () => Promise<string>;
+  open: (wrapped: string) => Promise<Result<Bytes, UnwrapShareFailure>>;
+}
+
 export type UnwrapShareFailure = 'kms_unavailable' | 'kms_refused' | 'wrong_key_or_tampered';
 
 export interface DataKeyShares {
@@ -160,6 +169,9 @@ export type UnlockFailure = AssertionFailure | 'unknown_challenge' | 'unknown_me
 export interface KMSSender {
   send(command: DecryptCommand): Promise<DecryptCommandOutput>;
   send(command: EncryptCommand): Promise<EncryptCommandOutput>;
+  send(
+    command: GenerateDataKeyWithoutPlaintextCommand
+  ): Promise<GenerateDataKeyWithoutPlaintextCommandOutput>;
 }
 
 export interface AttestedKMSOptions

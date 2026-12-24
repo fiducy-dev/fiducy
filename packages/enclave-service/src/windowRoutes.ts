@@ -29,7 +29,7 @@ export async function answerWindowRoute(
 }
 
 async function startSession(
-  { authenticateApp, readApp, vault }: EnclaveDependencies,
+  { authenticateApp, readApp, appKeys, vault }: EnclaveDependencies,
   request: Request,
   { userID, recordID = null, pageOrigin }: Record<string, unknown>
 ): Promise<Response> {
@@ -39,6 +39,9 @@ async function startSession(
   if (!isShortText(userID) || !isShortText(pageOrigin)) return refuse('malformed');
   if (recordID !== null && !isShortText(recordID)) return refuse('malformed');
   if (!app.allowedOrigins.includes(pageOrigin)) return refuse('origin-not-allowed');
+  const appKey = await appKeys.readApproved(appID);
+  if (!appKey.ok) return refuse(appKey.error);
+  if (!appKey.value) return refuse('app-key-not-approved');
   const sessionID = await createSession(vault.records, { appID, userID, recordID, pageOrigin });
   return Response.json({ data: { sessionID }, message: 'Open the window with this session' });
 }

@@ -7,7 +7,7 @@ import type { DecryptCommand, EncryptCommand } from '@aws-sdk/client-kms';
 import type { GetParameterCommand, GetParameterCommandOutput } from '@aws-sdk/client-ssm';
 import type { Bytes, KeyWrapper, Result, SealedRecord } from '@fiducy/core';
 import type { SealingKeyPair } from '@fiducy/enclave-channel';
-import type { VaultDependencies } from '@fiducy/fiducy-share';
+import type { SecretSource, VaultDependencies } from '@fiducy/fiducy-share';
 import type { ModelPrice, ProviderName, ProviderRegistry } from '@fiducy/providers';
 import type { TokenUsage, UsageOutcome } from '@fiducy/providers';
 
@@ -27,7 +27,6 @@ export interface RegisteredApp {
   revokedKeyIDs?: string[];
   spendLimits?: SpendLimits;
   isFrozen?: boolean;
-  sharePublicKey?: string;
 }
 
 export interface SpendLimits {
@@ -78,6 +77,8 @@ export interface AttestationInput {
 export interface ThreeShareOptions
   extends Pick<GatewayDependencies, 'appDirectory' | 'usageLedger' | 'providerRegistry'> {
   vault: VaultDependencies;
+  appKeySecrets: SecretSource;
+  controlPlaneToken?: string;
   enclaveKeyPair: SealingKeyPair;
 }
 

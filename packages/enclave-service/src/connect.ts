@@ -3,7 +3,7 @@ import type { Bytes, Result } from '@fiducy/core';
 import { fail, succeed } from '@fiducy/core';
 import { bindToSession, decodeConnectRequest, encodeConnectedKey } from '@fiducy/enclave-channel';
 import { decodeTicketRequest, encodeIssuedTicket, openMessage } from '@fiducy/enclave-channel';
-import { hashBytes, sealMessage } from '@fiducy/enclave-channel';
+import { decodeBase64URL, hashBytes, sealMessage } from '@fiducy/enclave-channel';
 import type { SealedMessageBinding } from '@fiducy/enclave-channel';
 import { startRecord } from '@fiducy/fiducy-share';
 
@@ -16,7 +16,7 @@ export async function connectKey(
   sessionID: string,
   message: Bytes
 ): Promise<Result<Bytes, FailureCode>> {
-  const { vault, enclaveKeyPair, providerRegistry, readApp } = dependencies;
+  const { vault, enclaveKeyPair, providerRegistry, appKeys } = dependencies;
   const stored = await readSession(vault.records, sessionID);
   if (stored?.recordID !== null) return fail('session-not-found');
   const { appID, userID } = stored;
@@ -28,13 +28,15 @@ export async function connectKey(
   opened.value.fill(0);
   if (!request) return fail('malformed');
   if (!Object.hasOwn(providerRegistry, request.provider)) return fail('unknown-provider');
-  const app = await readApp(appID);
-  if (!app) return fail('app-not-recognized');
+  const appKey = await appKeys.readApproved(appID);
+  if (!appKey.ok) return appKey;
+  const appPublicKey = decodeBase64URL(appKey.value?.publicKey ?? '');
+  if (!appPublicKey?.length) return fail('app-key-not-approved');
 
   const user = { appID, userID };
   const started = await startRecord(vault, user, request.provider, request.apiKey);
   const { recordID, appShare, userShare } = started;
-  const handle = await sealHandle(app.publicKey, appShare, { ...user, recordID });
+  const handle = await sealHandle(appPublicKey, appShare, { ...user, recordID });
   appShare.fill(0);
   if (!(await fixSessionRecord(vault.records, sessionID, recordID))) {
     userShare.fill(0);

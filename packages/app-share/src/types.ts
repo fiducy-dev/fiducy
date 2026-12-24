@@ -1,5 +1,6 @@
 import type { Bytes } from '@fiducy/core';
-import type { EnclaveKeySource, ProviderCall, SealingKeyPair } from '@fiducy/enclave-channel';
+import type { AppKeyStatus, EnclaveKeySource, ProviderCall } from '@fiducy/enclave-channel';
+import type { SealingKeyPair } from '@fiducy/enclave-channel';
 
 export const APP_SHARE_LENGTH = 32;
 export const NONCE_LENGTH = 12;
@@ -46,6 +47,17 @@ export interface AppHalfInput {
   user: AppUser;
   requestID: string;
   rules: CallRules;
+}
+
+export interface RegisterAppKeyInput {
+  gatewayURL: string;
+  appID: string;
+  appSecret: string;
+  keyring: AppKeyring;
+}
+
+export interface RegisteredAppKey extends AppKeyStatus {
+  fingerprint: string;
 }
 
 export type ProviderFetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;

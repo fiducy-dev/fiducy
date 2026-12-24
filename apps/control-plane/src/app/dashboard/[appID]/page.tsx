@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { AppHeader } from '@/components/AppHeader';
 import { AppKeys } from '@/components/AppKeys';
 import { AppOverview } from '@/components/AppOverview';
+import { AppServerKeyPanel } from '@/components/AppServerKeyPanel';
 import { AppSettingsForm } from '@/components/AppSettingsForm';
 import { DangerZone } from '@/components/DangerZone';
 import { DashboardShell } from '@/components/DashboardShell';
@@ -64,6 +65,7 @@ export default function AppPage({ params = {} }: PageProps) {
             </TabsPanel>
             <TabsPanel className="grid gap-6 pt-4" value="settings">
               <IncidentControls app={app.data} />
+              <AppServerKeyPanel app={app.data} />
               <AppSettingsForm app={app.data} />
               <DangerZone appID={appID} appName={app.data.name} />
             </TabsPanel>

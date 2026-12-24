@@ -39,7 +39,10 @@
       },
       "devDependencies": {
         "@farm.js/cli": "0.1.40",
+        "@fiducy/app-share": "workspace:*",
         "@fiducy/core": "workspace:*",
+        "@fiducy/enclave-channel": "workspace:*",
+        "@fiducy/fiducy-share": "workspace:*",
         "@fiducy/providers": "workspace:*",
         "@fiducy/testing": "workspace:*",
         "@types/react": "19.2.2",

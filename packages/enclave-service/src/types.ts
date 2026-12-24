@@ -11,7 +11,6 @@ export interface StoredSession extends VaultUser {
 
 export interface RegisteredApp {
   name: string;
-  publicKey: Bytes;
   allowedOrigins: string[];
 }
 
@@ -23,12 +22,56 @@ export interface CallUsage extends RecordContext {
 export interface EnclaveDependencies {
   vault: VaultDependencies;
   ticketKeys: TicketKeySource;
+  appKeys: AppKeyStore;
   enclaveKeyPair: SealingKeyPair;
   providerRegistry: ProviderRegistry;
   authenticateApp: (appSecret: string) => Promise<string | null>;
+  isDashboard: (headers: Headers) => boolean;
   readApp: (appID: string) => Promise<RegisteredApp | null>;
   recordUsage: (usage: CallUsage) => Promise<void>;
   matchMilliseconds?: number;
+}
+
+export interface TamperCheck {
+  sign: (texts: string[]) => Promise<Result<string, FailureCode>>;
+  verify: (texts: string[], check: string) => Promise<Result<boolean, FailureCode>>;
+}
+
+export interface StoredAppKey {
+  publicKey: string;
+  savedAt: number;
+}
+
+export interface CheckedAppKey {
+  appKey: StoredAppKey;
+  check: string;
+}
+
+export interface AppKeySummary {
+  fingerprint: string;
+  savedAt: number;
+}
+
+export interface AppKeyStore {
+  tamperCheck: TamperCheck;
+  readApproved: (appID: string) => Promise<Result<StoredAppKey | null, FailureCode>>;
+  readPending: (appID: string) => Promise<Result<StoredAppKey | null, FailureCode>>;
+  savePending: (appID: string, publicKey: string) => Promise<Result<null, FailureCode>>;
+  approve: (appID: string, publicKey: string) => Promise<Result<null, FailureCode>>;
+}
+
+export interface AppKeyTest {
+  answerHash: string;
+  sealed: string;
+}
+
+export interface PendingChallenge {
+  appID: string;
+  publicKey: string;
+  currentKey: string | null;
+  newKeyAnswerHash: string;
+  currentKeyAnswerHash: string | null;
+  expiresAt: number;
 }
 
 export interface TicketKeySource {
@@ -90,7 +133,11 @@ export interface CallToMake {
 export type FailureCode =
   | TicketFailure
   | 'ticket-revoked'
+  | 'app-key-changed'
+  | 'app-key-not-approved'
+  | 'app-key-not-proven'
   | 'app-not-recognized'
+  | 'dashboard-not-recognized'
   | 'call-failed'
   | 'endpoint-not-allowed'
   | 'half-missing'

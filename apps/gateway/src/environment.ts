@@ -134,7 +134,8 @@ export async function createGatewayFromEnvironment(): Promise<GatewayRuntime> {
     : undefined;
   const answerThreeShareRequest = windowOrigin
     ? createThreeShareHandler({
-        vault: await createVaultFromEnvironment(windowOrigin),
+        ...(await createVaultFromEnvironment(windowOrigin)),
+        controlPlaneToken: connection?.gatewayToken,
         enclaveKeyPair,
         appDirectory,
         usageLedger: ledger,
