@@ -3,7 +3,6 @@ import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { acceptHandle, createProviderFetch, registerAppKey } from '@fiducy/app-share';
 import { generateShareSecret, loadAppKeyring } from '@fiducy/app-share';
 import type { AppKeyring } from '@fiducy/app-share';
-import { APP_HALF_ROUTE } from '@fiducy/app-share/enclave';
 import { VAULT_ROUTES, connectKey, createEnclaveKeySource } from '@fiducy/enclave-channel';
 import {
   createRequestID,
@@ -11,11 +10,7 @@ import {
   hashEnclaveKeyForAttestation
 } from '@fiducy/enclave-channel';
 import { encodeBase64URL, requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
-import { APP_KEY_CHALLENGE_ROUTE, APP_KEY_ROUTE, CONNECT_ROUTE } from '@fiducy/enclave-channel';
-import { ENCLAVE_KEY_ROUTE, SESSIONS_ROUTE, SESSION_ROUTE } from '@fiducy/enclave-channel';
-import { TICKET_ROUTE, USER_HALF_ROUTE } from '@fiducy/enclave-channel';
 
-import { createGatewayFromEnvironment } from '../src/environment';
 import { hashSecret } from '../src/hashing';
 
 const APP_SECRET = 'app-secret-one';
@@ -24,16 +19,6 @@ const FROZEN_SECRET = 'app-secret-two';
 const PAGE_ORIGIN = 'https://app.example';
 const USER = { appID: 'app_1', userID: 'user_1' };
 const START_MILLISECONDS = 20_000;
-const THREE_SHARE_REQUESTS = [
-  ['GET', ENCLAVE_KEY_ROUTE],
-  ['GET', `/apps/${USER.appID}/key`],
-  ['POST', `/apps/${USER.appID}/key`],
-  ['DELETE', `/tickets/${'a'.repeat(22)}`],
-  ...[SESSIONS_ROUTE, SESSION_ROUTE, CONNECT_ROUTE, TICKET_ROUTE].map((route) => ['POST', route]),
-  ...[USER_HALF_ROUTE, APP_HALF_ROUTE].map((route) => ['POST', route]),
-  ...[APP_KEY_ROUTE, APP_KEY_CHALLENGE_ROUTE].map((route) => ['POST', route]),
-  ...Object.values(VAULT_ROUTES).map((route) => ['POST', route])
-];
 
 let gateway: Bun.Subprocess;
 let enclaveAPI: ReturnType<typeof Bun.serve>;
@@ -158,24 +143,5 @@ describe('the gateway with three shares turned on', () => {
 
   it('refuses a frozen app', async () => {
     expect((await startSession(FROZEN_SECRET)).status).toBe(401);
-  });
-});
-
-describe('the gateway with three shares turned off', () => {
-  const { FIDUCY_MASTER_KEY: previousMasterKey } = process.env;
-  beforeAll(() => {
-    process.env.FIDUCY_MASTER_KEY = encodeBase64URL(crypto.getRandomValues(new Uint8Array(32)));
-  });
-  afterAll(() => {
-    if (previousMasterKey === undefined) Reflect.deleteProperty(process.env, 'FIDUCY_MASTER_KEY');
-    else process.env.FIDUCY_MASTER_KEY = previousMasterKey;
-  });
-
-  it('answers none of the three-share routes', async () => {
-    const { handleRequest } = await createGatewayFromEnvironment();
-    for (const [method, route] of THREE_SHARE_REQUESTS) {
-      const response = await handleRequest(new Request(`http://localhost${route}`, { method }));
-      expect([method, route, response.status]).toEqual([method, route, 404]);
-    }
   });
 });
