@@ -44,15 +44,17 @@ export async function createPasskey({
   if (!publicKey) return fail('passkeys_unavailable');
 
   const credentialID = new Uint8Array(created.value.rawId);
-  const prfOutput =
-    readPRFOutput(created.value) ?? (await askAgainForPRF(relyingPartyID, credentialID));
-  if (!prfOutput) return fail('prf_unsupported');
+  const createdOutput = readPRFOutput(created.value);
+  const prfOutput = createdOutput
+    ? succeed(createdOutput)
+    : await askAgainForPRF(relyingPartyID, credentialID);
+  if (!prfOutput.ok) return prfOutput;
   return succeed({
     credentialID,
     userHandle,
     publicKey: new Uint8Array(publicKey),
     publicKeyAlgorithm: response.getPublicKeyAlgorithm(),
-    prfOutput
+    prfOutput: prfOutput.value
   });
 }
 
@@ -92,10 +94,13 @@ export async function usePasskey({
   });
 }
 
-async function askAgainForPRF(relyingPartyID: string, credentialID: Bytes): Promise<Bytes | null> {
+async function askAgainForPRF(
+  relyingPartyID: string,
+  credentialID: Bytes
+): Promise<Result<Bytes, PasskeyFailure>> {
   const challenge = generateChallenge();
   const used = await usePasskey({ relyingPartyID, challenge, credentialIDs: [credentialID] });
-  return used.ok ? used.value.prfOutput : null;
+  return used.ok ? succeed(used.value.prfOutput) : used;
 }
 
 async function askBrowser(
