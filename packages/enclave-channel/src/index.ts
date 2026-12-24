@@ -10,7 +10,7 @@ export { CONNECT_ROUTE, RECORD_ID_HEADER, SESSION_ID_HEADER, TICKET_ROUTE } from
 export { SESSIONS_ROUTE, SESSION_ROUTE, VAULT_ROUTES } from './messages.ts';
 export { USER_HALF_ROUTE, bindToRequest, bindToSession } from './messages.ts';
 export { decodeConnectRequest, decodeTicketRequest, decodeUserHalf } from './messages.ts';
-export { encodeConnectedKey, encodeIssuedTicket } from './messages.ts';
+export { encodeConnectedKey, encodeIssuedTicket, encodeUserHalf } from './messages.ts';
 export { REQUEST_ID_HEADER, UNKNOWN_ENCLAVE_KEY_ERROR, postSealed } from './postSealed.ts';
 export { decodeProviderCall, encodeProviderCall, isListOf } from './providerCall.ts';
 export { isObject, isText } from './providerCall.ts';

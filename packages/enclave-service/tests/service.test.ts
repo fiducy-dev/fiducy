@@ -3,7 +3,7 @@ import { it, setSystemTime } from 'bun:test';
 
 import { createProviderFetch, sendAppHalfWithoutPrompt } from '@fiducy/app-share';
 import { connectKey, createRequestID, encodeBase64URL } from '@fiducy/enclave-channel';
-import { VAULT_ROUTES, requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
+import { VAULT_ROUTES, requestTicket } from '@fiducy/enclave-channel';
 import { deleteRecord } from '@fiducy/fiducy-share';
 
 import { API_KEY, APP_SECRET, OTHER_APP_SECRET, USER, createPrompt } from './testService.ts';
@@ -65,7 +65,7 @@ describe('a call', () => {
     const { ticket, storedShare } = await service.connect();
     for (const isUserFirst of [true, false]) {
       const requestID = createRequestID();
-      const sendUser = () => sendUserHalf(service.connection, { ticket, requestID, call: null });
+      const sendUser = () => service.sendUserHalf({ ticket, requestID, call: null });
       const { target, ...prompt } = createPrompt();
       const providerFetch = createProviderFetch(service.createAppInput(storedShare, requestID));
       const sendApp = () => providerFetch(`${service.connection.gatewayURL}${target}`, prompt);
@@ -113,7 +113,7 @@ describe('a call that must fail', () => {
   it('drops a lone half and answers it', async () => {
     const { ticket, storedShare } = await service.connect();
     const [requestID, otherID] = [createRequestID(), createRequestID()];
-    const user = await sendUserHalf(service.connection, { ticket, requestID, call: null });
+    const user = await service.sendUserHalf({ ticket, requestID, call: null });
     const app = await sendAppHalfWithoutPrompt(service.createAppInput(storedShare, otherID));
     expectBothRefused({ user, app }, 'half-missing');
     expect(service.provider.recordedRequests).toEqual([]);
@@ -133,7 +133,7 @@ describe('a call that must fail', () => {
     leaving.abort();
     await left;
     await Bun.sleep(50);
-    const user = await sendUserHalf(service.connection, { ticket, requestID, call: null });
+    const user = await service.sendUserHalf({ ticket, requestID, call: null });
     expect(readCode(user)).toBe('half-missing');
     expect(service.provider.recordedRequests).toEqual([]);
   });
@@ -146,6 +146,23 @@ describe('a call that must fail', () => {
     await service.restart();
     expectBothRefused(await service.call(key, { requestID }), 'request-id-used');
     expect(service.provider.recordedRequests.length).toBe(1);
+  });
+
+  it('refuses a page that is not on the list of the app', async () => {
+    const key = await service.connect();
+    const otherSites = ['https://evil.example', 'https://app.example.evil.example', 'null', null];
+    for (const pageOrigin of otherSites) {
+      expectBothRefused(await service.call(key, { pageOrigin }), 'origin-not-allowed');
+    }
+    expect(service.provider.recordedRequests).toEqual([]);
+    expect((await service.call(key)).app.status).toBe(200);
+  });
+
+  it('refuses a page as soon as the owner takes it off the list', async () => {
+    const key = await service.connect();
+    expect((await service.call(key)).app.status).toBe(200);
+    service.allowedOrigins.length = 0;
+    expectBothRefused(await service.call(key), 'origin-not-allowed');
   });
 
   it('refuses a ticket after seven days', async () => {
@@ -190,7 +207,7 @@ describe('a call that must fail', () => {
     const requestID = createRequestID();
     const appInput = service.createAppInput(storedShare, requestID);
     const [user, app] = await Promise.all([
-      sendUserHalf(service.connection, { ticket, requestID, call: null }),
+      service.sendUserHalf({ ticket, requestID, call: null }),
       sendAppHalfWithoutPrompt({ ...appInput, appSecret: OTHER_APP_SECRET })
     ]);
     expectBothRefused({ user, app }, 'halves-mismatch');
@@ -204,7 +221,7 @@ describe('a call that must fail', () => {
       const appInput = service.createAppInput(storedShare, requestID);
       const { gatewayURL } = service.connection;
       const [user, app] = await Promise.all([
-        sendUserHalf(service.connection, { ticket, requestID, call: isInBoth ? prompt : null }),
+        service.sendUserHalf({ ticket, requestID, call: isInBoth ? prompt : null }),
         isInBoth
           ? createProviderFetch(appInput)(`${gatewayURL}${prompt.target}`, prompt)
           : sendAppHalfWithoutPrompt(appInput)

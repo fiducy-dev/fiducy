@@ -14,15 +14,16 @@ export async function acceptUserHalf(
   dependencies: EnclaveDependencies,
   matcher: HalfMatcher,
   requestID: string,
-  message: Bytes,
-  signal: AbortSignal
+  request: Request,
+  message: Bytes
 ): Promise<Response> {
   if (!isSealedTo(dependencies.enclaveKeyPair, message)) return refuse('unknown-enclave-key');
-  const half = await openUserHalf(dependencies, requestID, message);
+  const opened = await openUserHalf(dependencies, requestID, message);
+  const half = await checkPageOrigin(dependencies, request.headers, opened);
   if (half.ok && !(await claimRequestID(dependencies.vault.records, requestID, 'user'))) {
     return refuse('request-id-used');
   }
-  return matcher.submit(requestID, 'user', half, signal);
+  return matcher.submit(requestID, 'user', half, request.signal);
 }
 
 export async function acceptAppHalf(
@@ -53,6 +54,19 @@ async function openUserHalf(
   if (!content) return fail('malformed');
   const ticket = await openTicket(ticketKeys, content.ticket);
   return ticket.ok ? succeed({ ticket: ticket.value, call: content.call }) : ticket;
+}
+
+async function checkPageOrigin(
+  { readApp }: EnclaveDependencies,
+  headers: Headers,
+  half: Result<UserHalf, FailureCode>
+): Promise<Result<UserHalf, FailureCode>> {
+  if (!half.ok) return half;
+  const { appID, userShare } = half.value.ticket;
+  const app = await readApp(appID);
+  if (app?.allowedOrigins.includes(headers.get('origin') ?? '')) return half;
+  userShare.fill(0);
+  return fail(app ? 'origin-not-allowed' : 'app-not-recognized');
 }
 
 async function claimRequestID(items: ItemStore, requestID: string, side: Side): Promise<boolean> {

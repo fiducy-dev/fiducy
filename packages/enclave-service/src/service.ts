@@ -82,7 +82,7 @@ async function routeRequest(
   const requestID = request.headers.get(REQUEST_ID_HEADER) ?? '';
   if (!REQUEST_ID_PATTERN.test(requestID)) return refuse('malformed');
   return pathname === USER_HALF_ROUTE
-    ? acceptUserHalf(dependencies, matcher, requestID, message, request.signal)
+    ? acceptUserHalf(dependencies, matcher, requestID, request, message)
     : acceptAppHalf(dependencies, matcher, requestID, request, message);
 }
 
