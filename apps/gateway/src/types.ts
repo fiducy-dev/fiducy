@@ -7,6 +7,7 @@ import type { DecryptCommand, EncryptCommand } from '@aws-sdk/client-kms';
 import type { GetParameterCommand, GetParameterCommandOutput } from '@aws-sdk/client-ssm';
 import type { Bytes, KeyWrapper, Result, SealedRecord } from '@fiducy/core';
 import type { ModelPrice, ProviderName, ProviderRegistry } from '@fiducy/providers';
+import type { KeyCheckOutcome } from '@fiducy/providers';
 import type { TokenUsage, UsageOutcome } from '@fiducy/providers';
 
 import type { ENCLAVE_CONFIG_FIELDS } from './constants';
@@ -84,6 +85,11 @@ export interface GatewayDependencies {
 export interface ResolvedGatewayDependencies extends GatewayDependencies {
   spendCounter: SpendCounter;
   concurrencyTracker: ConcurrencyTracker;
+}
+
+export interface CheckedKey {
+  provider: ProviderName;
+  keyCheck: KeyCheckOutcome;
 }
 
 export interface StoreKeyBody {

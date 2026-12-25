@@ -60,7 +60,7 @@ export function mountKeyWidget(options: MountKeyWidgetOptions): MountedKeyWidget
   const handleMessage = (event: MessageEvent<WidgetMessage>) => {
     if (event.origin !== gatewayOrigin || event.source !== iframe.contentWindow) return;
     if (event.data?.type === WIDGET_MESSAGE_TYPES.handle)
-      onHandle(event.data.handle, event.data.record);
+      onHandle(event.data.handle, event.data.record, event.data.note);
     if (event.data?.type === WIDGET_MESSAGE_TYPES.error) onError?.(event.data.message);
     if (event.data?.type === WIDGET_MESSAGE_TYPES.resize)
       resizeWidgetFrame(iframe, event.data.height);

@@ -1,12 +1,15 @@
 import { sealSecret } from '@fiducy/core';
-import { findKeyFormatProblem } from '@fiducy/providers';
+import { PROVIDER_LABELS, checkKeyWithProvider, findKeyFormatProblem } from '@fiducy/providers';
 
 import { authenticateApp, identifyRevokeCaller, refuseFrozenApp } from '../authentication';
 import { respondWith, respondWithFailure, respondWithRateLimit } from '../responses';
 import { identifyClient } from '../tokenBucketRateLimiter';
 import { readJSONBody, validateImportKeysBody, validateStoreKeyBody } from '../validators';
 
-import type { GatewayDependencies, KeySource, RegisteredApp, SealedKey } from '../types';
+import type { ProviderName } from '@fiducy/providers';
+
+import type { CheckedKey, GatewayDependencies, KeySource } from '../types';
+import type { RegisteredApp, SealedKey } from '../types';
 
 function isFromForeignOrigin(request: Request): boolean {
   const origin = request.headers.get('origin');
@@ -50,11 +53,37 @@ export async function storeKey(request: Request, dependencies: GatewayDependenci
   if (!active.ok) return respondWithFailure(active.error);
 
   const { apiKey, provider } = body.value;
-  const formatProblem =
-    provider && !dependencies.mockProviders && findKeyFormatProblem(provider, apiKey);
+  if (!provider || dependencies.mockProviders) return sealWidgetKey(app, apiKey, dependencies);
+  const formatProblem = findKeyFormatProblem(provider, apiKey);
   if (formatProblem) return respondWith(400, null, formatProblem);
+  const keyCheck = await checkKeyWithProvider(dependencies.providerRegistry[provider], apiKey);
+  if (keyCheck === 'refused') return respondWith(400, null, describeRefusal(provider));
+  if (keyCheck === 'unconfirmed')
+    console.error(`${PROVIDER_LABELS[provider]} did not confirm a key`);
+  return sealWidgetKey(app, apiKey, dependencies, { provider, keyCheck });
+}
 
+function describeRefusal(provider: ProviderName): string {
+  return `${PROVIDER_LABELS[provider]} says this key is not valid. Copy the whole key again, or make a new one.`;
+}
+
+function describeKeyCheck({ provider, keyCheck }: CheckedKey): string {
+  const label = PROVIDER_LABELS[provider];
+  if (keyCheck === 'accepted') return `${label} accepted the key`;
+  return `${label} did not confirm the key. If a chat fails, paste the key again`;
+}
+
+async function sealWidgetKey(
+  app: RegisteredApp,
+  apiKey: string,
+  dependencies: GatewayDependencies,
+  checkedKey?: CheckedKey
+) {
   const sealed = await sealAndStore(app, apiKey, 'widget', dependencies);
+  if (checkedKey) {
+    const data = { ...sealed, keyCheck: checkedKey.keyCheck };
+    return respondWith(201, data, describeKeyCheck(checkedKey));
+  }
   if (sealed.record) {
     return respondWith(201, sealed, 'Key sealed. Store the handle and the record');
   }

@@ -22,6 +22,7 @@ const status = document.getElementById('status');
 const saved = document.getElementById('saved');
 const toggle = document.getElementById('toggle-button');
 const keyHint = document.getElementById('key-hint');
+const checkNote = document.getElementById('check-note');
 toggle.addEventListener('click', () => {
   const isHidden = input.type === 'password';
   input.type = isHidden ? 'text' : 'password';
@@ -41,8 +42,10 @@ const submitKey = async (apiKey) => {
   });
   const body = await response.json();
   if (!response.ok) throw new Error(body.message);
-  return body.data;
+  return body;
 };
+const readCheckNote = ({ data, message }) =>
+  data.keyCheck === 'unconfirmed' ? message + '.' : undefined;
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const apiKey = input.value.trim();
@@ -50,11 +53,15 @@ form.addEventListener('submit', async (event) => {
   button.disabled = true;
   showStatus('Encrypting and saving...', false);
   try {
-    const { handle, record } = await submitKey(apiKey);
+    const answer = await submitKey(apiKey);
+    const { handle, record } = answer.data;
+    const note = readCheckNote(answer);
+    checkNote.textContent = note ?? '';
+    checkNote.hidden = note === undefined;
     keyHint.textContent = 'ends in ' + apiKey.slice(-4);
     form.hidden = true;
     saved.hidden = false;
-    notifyParent({ type: settings.messageTypes.handle, handle, record });
+    notifyParent({ type: settings.messageTypes.handle, handle, record, note });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     showStatus(message, true);

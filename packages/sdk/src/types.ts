@@ -59,7 +59,7 @@ export interface KeyWidgetProps extends GatewayAttestationOptions {
   gatewayURL: string;
   appID: string;
   provider?: GatewayProvider;
-  onHandle: (handle: string, record?: WidgetSealedRecord) => void;
+  onHandle: (handle: string, record?: WidgetSealedRecord, note?: string) => void;
   onError?: (message: string) => void;
   className?: string;
 }

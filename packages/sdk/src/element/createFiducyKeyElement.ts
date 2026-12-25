@@ -108,7 +108,8 @@ export function createFiducyKeyElement(): CustomElementConstructor {
     #showConnected(
       provider: GatewayProvider,
       config: FiducyBrowserConfig,
-      key: UserKeySummaryView
+      key: UserKeySummaryView,
+      note?: string
     ) {
       const replaceButton = createActionButton('Replace', () =>
         this.#showConnect(provider, config, key)
@@ -117,7 +118,9 @@ export function createFiducyKeyElement(): CustomElementConstructor {
         this.#remove(key, [replaceButton, removeButton])
       );
       const message = `${readProviderLabel(provider)} key connected`;
-      this.#show('connected', [renderStatus(message, [replaceButton, removeButton])]);
+      const status = renderStatus(message, [replaceButton, removeButton]);
+      if (note) status.append(createElementWithPart('p', 'note', note));
+      this.#show('connected', [status]);
     }
 
     #showConnect(
@@ -140,7 +143,7 @@ export function createFiducyKeyElement(): CustomElementConstructor {
         ...config,
         provider,
         container: frame,
-        onHandle: (handle, record) => this.#save(provider, config, handle, record),
+        onHandle: (handle, record, note) => this.#save(provider, config, handle, record, note),
         onError: (message) => this.#emit(FIDUCY_KEY_EVENTS.error, { message }),
         onRefused: (message) => this.#showFailure(message)
       });
@@ -150,11 +153,12 @@ export function createFiducyKeyElement(): CustomElementConstructor {
       provider: GatewayProvider,
       config: FiducyBrowserConfig,
       handle: string,
-      record: WidgetSealedRecord | undefined
+      record: WidgetSealedRecord | undefined,
+      note: string | undefined
     ) {
       try {
         const key = await saveConnectedKey({ provider, handle, record }, this.basePath, this);
-        this.#showConnected(provider, config, key);
+        this.#showConnected(provider, config, key, note);
         this.#emit(FIDUCY_KEY_EVENTS.connected, key);
       } catch (error) {
         this.#showFailure(normalizeError(error));

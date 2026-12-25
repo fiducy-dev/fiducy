@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { chromium } from 'playwright';
 
-import { SAMPLE_API_KEY } from '@fiducy/testing';
+import { RATE_LIMITED_API_KEY_MARK, REVOKED_API_KEY_MARK, SAMPLE_API_KEY } from '@fiducy/testing';
 import { startGatewayHarness } from './harness';
 import { startHostPage } from './hostPage';
 
@@ -187,6 +187,35 @@ describe('widget access rules', () => {
       'This looks like an Anthropic key. Paste your OpenAI key.'
     );
     expect(await widget.getByText('Key saved and encrypted.').isVisible()).toBe(false);
+    await page.close();
+  });
+
+  it('shows the provider refusal in the box and hands the host page no handle', async () => {
+    const page = await browser.newPage();
+    await page.goto(providerHostPage.hostURL);
+    const widget = page.frameLocator('iframe');
+    await widget.getByLabel('Your OpenAI API key').fill(`${SAMPLE_API_KEY}${REVOKED_API_KEY_MARK}`);
+    await widget.getByRole('button', { name: 'Save key' }).click();
+    await page.locator('#result', { hasText: /^error/ }).waitFor();
+    expect(await widget.getByRole('status').first().textContent()).toBe(
+      'OpenAI says this key is not valid. Copy the whole key again, or make a new one.'
+    );
+    expect(await page.textContent('#result')).not.toContain('kh_');
+    await page.close();
+  });
+
+  it('saves the key and says so when the provider did not confirm it', async () => {
+    const page = await browser.newPage();
+    await page.goto(providerHostPage.hostURL);
+    const widget = page.frameLocator('iframe');
+    const limitedKey = `${SAMPLE_API_KEY}${RATE_LIMITED_API_KEY_MARK}`;
+    await widget.getByLabel('Your OpenAI API key').fill(limitedKey);
+    await widget.getByRole('button', { name: 'Save key' }).click();
+    await page.locator('#result', { hasText: /^kh_/ }).waitFor();
+    const note = widget.getByText('OpenAI did not confirm the key.', {
+      exact: false
+    });
+    expect(await note.isVisible()).toBe(true);
     await page.close();
   });
 });

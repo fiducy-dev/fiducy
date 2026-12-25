@@ -140,3 +140,5 @@ export const ENVIRONMENT_LINE_PATTERN = /^(export\s+)?[A-Z][A-Z0-9]*_[A-Z0-9_]*\
 export const WHITESPACE_PATTERN = /\s/;
 export const QUOTE_PATTERN = /["'`\u2018\u2019\u201c\u201d]/;
 export const UNSENDABLE_CHARACTER_PATTERN = /[^\x21-\x7e]/;
+
+export const KEY_CHECK_TIMEOUT_MILLISECONDS = 5000;

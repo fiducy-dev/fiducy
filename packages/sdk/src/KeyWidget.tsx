@@ -31,7 +31,7 @@ export function KeyWidget({
       enclavePCR16,
       skipAttestation,
       container,
-      onHandle: (handle, record) => onHandleRef.current(handle, record),
+      onHandle: (handle, record, note) => onHandleRef.current(handle, record, note),
       onError: (message) => onErrorRef.current?.(message)
     });
     return widget.unmount;
