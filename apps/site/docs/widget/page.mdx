@@ -38,7 +38,7 @@ It reads the gateway URL and app ID from your key route (`GET /api/fiducy/config
 
 Importing `@fiducy/sdk/element` defines the tag once. The wrappers do this for you.
 
-The key box names the provider ("Your OpenAI API key") and refuses a paste that is certainly wrong before it seals anything: a space or line break inside the key, quotes, a whole `OPENAI_API_KEY=...` line, or a key with another provider's prefix, such as an `sk-ant-` key in the OpenAI box. It accepts any prefix it does not know. Then it asks the provider whether the key works and shows the provider's refusal in the box. If the provider gives no clear answer, for example during an outage or for a restricted key, the box saves the key and says the provider did not confirm it.
+The key box names the provider ("Your OpenAI API key") and refuses a paste that is certainly wrong before it seals anything: a space, line break or hidden character inside the key, quotes, a whole `OPENAI_API_KEY=...` line, or a key with another provider's prefix, such as an `sk-ant-` key in the OpenAI box. It accepts any prefix it does not know. Then it asks the provider whether the key works and shows the provider's refusal in the box. If the provider gives no clear answer, for example during an outage or for a restricted key, the box saves the key and says the provider did not confirm it.
 
 | Attribute | Default | |
 | --- | --- | --- |
@@ -76,6 +76,7 @@ The element inherits your font and text color. Its parts are styleable from outs
 | `status` | The row with the message and buttons |
 | `message` | The text |
 | `actions` | Replace, Remove, Keep current key |
+| `note` | What the provider did not confirm about a new key |
 | `error` | Error text |
 | `frame` | The iframe container |
 

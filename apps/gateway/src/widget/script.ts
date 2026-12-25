@@ -44,11 +44,8 @@ const submitKey = async (apiKey) => {
   if (!response.ok) throw new Error(body.message);
   return body;
 };
-const showCheckNote = ({ data, message }) => {
-  if (data.keyCheck !== 'unconfirmed') return;
-  checkNote.textContent = message + '.';
-  checkNote.hidden = false;
-};
+const readCheckNote = ({ data, message }) =>
+  data.keyCheck === 'unconfirmed' ? message + '.' : undefined;
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
   const apiKey = input.value.trim();
@@ -58,11 +55,13 @@ form.addEventListener('submit', async (event) => {
   try {
     const answer = await submitKey(apiKey);
     const { handle, record } = answer.data;
-    showCheckNote(answer);
+    const note = readCheckNote(answer);
+    checkNote.textContent = note ?? '';
+    checkNote.hidden = note === undefined;
     keyHint.textContent = 'ends in ' + apiKey.slice(-4);
     form.hidden = true;
     saved.hidden = false;
-    notifyParent({ type: settings.messageTypes.handle, handle, record });
+    notifyParent({ type: settings.messageTypes.handle, handle, record, note });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     showStatus(message, true);

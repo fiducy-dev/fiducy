@@ -39,6 +39,15 @@ describe('the key format check', () => {
 
   it('refuses a key wrapped in quotes', () => {
     expect(findKeyFormatProblem('anthropic', `"${ANTHROPIC_KEY}"`)).toContain('quotes');
+    expect(findKeyFormatProblem('openai', `\u201c${OPENAI_KEY}\u201d`)).toContain('quotes');
+  });
+
+  it('refuses a hidden or special character that no request header can carry', () => {
+    for (const character of ['\u200b', '\u2013', '\u0007', '\u00e9']) {
+      expect(findKeyFormatProblem('openai', `sk-proj-4fQ9${character}xT2mLw8`)).toContain(
+        'hidden or special character'
+      );
+    }
   });
 
   it('names the provider a key belongs to when it is pasted in the wrong box', () => {

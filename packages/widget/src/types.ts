@@ -11,7 +11,7 @@ export interface MountKeyWidgetOptions {
   appID: string;
   provider?: string;
   container: HTMLElement;
-  onHandle: (handle: string, record?: WidgetSealedRecord) => void;
+  onHandle: (handle: string, record?: WidgetSealedRecord, note?: string) => void;
   onError?: (message: string) => void;
   onRefused?: (message: string) => void;
   enclavePCR0?: string | null;
@@ -26,6 +26,6 @@ export interface MountedKeyWidget {
 
 export type WidgetMessage =
   | { type: 'fiducy:ready' }
-  | { type: 'fiducy:handle'; handle: string; record?: WidgetSealedRecord }
+  | { type: 'fiducy:handle'; handle: string; record?: WidgetSealedRecord; note?: string }
   | { type: 'fiducy:error'; message: string }
   | { type: 'fiducy:resize'; height: number };

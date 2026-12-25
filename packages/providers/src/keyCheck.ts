@@ -34,7 +34,7 @@ const KEY_CHECKS: Record<ProviderName, KeyCheck> = {
   },
   openrouter: {
     path: '/api/v1/key',
-    isRefusal: (status) => status === 401
+    isRefusal: (status, body) => status === 401 && readError(body, 'code') === 401
   }
 };
 

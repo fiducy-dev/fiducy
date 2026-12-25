@@ -42,7 +42,7 @@ describe('asking the provider whether a key works', () => {
     }
   });
 
-  it('reads each provider recorded answer to a bad key as a refusal', async () => {
+  it('reads each provider answer to a bad key as a refusal', async () => {
     for (const name of PROVIDER_NAMES) {
       const revokedKey = `${SAMPLE_API_KEY}${REVOKED_API_KEY_MARK}`;
       expect(await checkKeyWithProvider(mockRegistry[name], revokedKey)).toBe('refused');
@@ -72,6 +72,32 @@ describe('asking the provider whether a key works', () => {
     );
     expect(await checkOpenAIKeyAgainst(503, { error: { message: 'down' } })).toBe('unconfirmed');
     expect(await checkOpenAIKeyAgainst(200, { data: [] }, 1000)).toBe('unconfirmed');
+  });
+
+  it('refuses only on the exact refusal of each provider', async () => {
+    const otherAnswers: [ProviderName, number, object][] = [
+      ['anthropic', 401, { error: { type: 'permission_error' } }],
+      ['gemini', 400, { error: { details: [{ reason: 'INVALID_ARGUMENT' }] } }],
+      ['openrouter', 401, {}]
+    ];
+    for (const [name, status, body] of otherAnswers) {
+      const server = startProviderAnswering(status, body);
+      const registry = createProviderRegistry({ [name]: `http://localhost:${server.port}` });
+      expect(await checkKeyWithProvider(registry[name], SAMPLE_API_KEY)).toBe('unconfirmed');
+      server.stop(true);
+    }
+  });
+
+  it('never follows a redirect with the key', async () => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: () => Response.redirect(`${mockProvider.baseURL}/v1/models`)
+    });
+    const requestCount = mockProvider.recordedRequests.length;
+    const registry = createProviderRegistry({ openai: `http://localhost:${server.port}` });
+    expect(await checkKeyWithProvider(registry.openai, SAMPLE_API_KEY)).toBe('unconfirmed');
+    expect(mockProvider.recordedRequests.length).toBe(requestCount);
+    server.stop(true);
   });
 
   it('leaves the key unconfirmed when nothing answers', async () => {

@@ -58,6 +58,8 @@ export async function storeKey(request: Request, dependencies: GatewayDependenci
   if (formatProblem) return respondWith(400, null, formatProblem);
   const keyCheck = await checkKeyWithProvider(dependencies.providerRegistry[provider], apiKey);
   if (keyCheck === 'refused') return respondWith(400, null, describeRefusal(provider));
+  if (keyCheck === 'unconfirmed')
+    console.error(`${PROVIDER_LABELS[provider]} did not confirm a key`);
   return sealWidgetKey(app, apiKey, dependencies, { provider, keyCheck });
 }
 

@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from 'bun:test';
+import { afterAll, describe, expect, it, spyOn } from 'bun:test';
 
 import { createLocalKeyWrapper } from '@fiducy/core';
 import { createProviderRegistry } from '@fiducy/providers';
@@ -156,6 +156,19 @@ describe('asking the provider before sealing', () => {
     const response = await storeKeyThroughHarness(harness, GEMINI_KEY, 'gemini');
     harness.stop();
     expect(response).toMatchObject({ status: 201, keyCheck: 'accepted' });
+  });
+
+  it('logs that a key was not confirmed and never logs a key', async () => {
+    const spies = [spyOn(console, 'log'), spyOn(console, 'warn'), spyOn(console, 'error')];
+    const harness = await startGatewayHarness();
+    for (const mark of ['', REVOKED_API_KEY_MARK, RATE_LIMITED_API_KEY_MARK]) {
+      await storeKeyThroughHarness(harness, `${SAMPLE_API_KEY}${mark}`, 'openai');
+    }
+    harness.stop();
+    const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
+    for (const spy of spies) spy.mockRestore();
+    expect(logged).toContain('OpenAI did not confirm a key');
+    expect(logged).not.toContain(SAMPLE_API_KEY.slice(0, 16));
   });
 
   it('asks the provider nothing when no provider is named', async () => {

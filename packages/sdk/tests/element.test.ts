@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
 import { chromium } from 'playwright';
 
-import { SAMPLE_API_KEY } from '@fiducy/testing';
+import { RATE_LIMITED_API_KEY_MARK, SAMPLE_API_KEY } from '@fiducy/testing';
 import { startGatewayHarness } from '../../../apps/gateway/tests/harness';
 import { startElementApp } from './browser/appServer';
 
@@ -50,10 +50,10 @@ function waitForState(page: Page, state: string) {
   return page.locator(`fiducy-key[state="${state}"]`).waitFor({ timeout: 15000 });
 }
 
-async function saveKeyInWidget(page: Page) {
+async function saveKeyInWidget(page: Page, apiKey = SAMPLE_API_KEY) {
   await waitForState(page, 'connect');
   const widget = page.frameLocator('fiducy-key iframe');
-  await widget.getByLabel('Your OpenAI API key').fill(SAMPLE_API_KEY);
+  await widget.getByLabel('Your OpenAI API key').fill(apiKey);
   await widget.getByRole('button', { name: 'Save key' }).click();
   await waitForState(page, 'connected');
 }
@@ -90,6 +90,13 @@ describe('<fiducy-key> with no config in the browser', () => {
     expect(await harness.keyStore.findRecord(key?.keyID ?? '')).toBeNull();
     const eventTypes = (await readEvents(page)).map((event) => event.type);
     expect(eventTypes).toEqual(['fiducy:connected', 'fiducy:removed']);
+    await page.context().close();
+  }, 30000);
+
+  it('keeps saying the provider did not confirm the key after the box closes', async () => {
+    const page = await openPage('/element', 'unconfirmed_user');
+    await saveKeyInWidget(page, `${SAMPLE_API_KEY}${RATE_LIMITED_API_KEY_MARK}`);
+    expect(await page.getByText('OpenAI did not confirm the key.').isVisible()).toBe(true);
     await page.context().close();
   }, 30000);
 

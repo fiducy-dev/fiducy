@@ -1,6 +1,6 @@
 import { RATE_LIMITED_API_KEY_MARK, REVOKED_API_KEY_MARK } from './fixtures';
 
-const RECORDED_REFUSALS = {
+const PROVIDER_REFUSALS = {
   openai: {
     status: 401,
     body: {
@@ -45,7 +45,7 @@ const RECORDED_REFUSALS = {
 function findCheckedProvider(
   path: string,
   headers: Headers
-): keyof typeof RECORDED_REFUSALS | null {
+): keyof typeof PROVIDER_REFUSALS | null {
   if (path === '/v1/models') return headers.has('x-api-key') ? 'anthropic' : 'openai';
   if (path === '/v1beta/models') return 'gemini';
   if (path === '/api/v1/key') return 'openrouter';
@@ -66,6 +66,6 @@ export function answerKeyCheck(path: string, headers: Headers): Response | null 
     return Response.json({ error: { message: 'Rate limit reached' } }, { status: 429 });
   }
   if (!sentKey.includes(REVOKED_API_KEY_MARK)) return Response.json({ data: [] });
-  const refusal = RECORDED_REFUSALS[provider];
+  const refusal = PROVIDER_REFUSALS[provider];
   return Response.json(refusal.body, { status: refusal.status });
 }
