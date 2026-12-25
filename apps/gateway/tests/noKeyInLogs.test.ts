@@ -7,6 +7,7 @@ import { DESK_APP } from './harness';
 
 import type { AppRegistration } from '../src/types';
 
+const SECRET_SLICE_LENGTH = 16;
 const IMPORTED_API_KEY = 'sk-ant-api03-Qm7Xr1Tn8Lb5Vc3Hj6Ps0Ue4Yi9Oa2Rd7Fg1Kd8Pz';
 
 const importingApp: AppRegistration = { ...DESK_APP, allowKeyImport: true };
@@ -137,8 +138,19 @@ function encodeSecret(secret: string) {
   ];
 }
 
+function sliceSecret(encoded: string) {
+  const sliceCount = Math.max(1, encoded.length - SECRET_SLICE_LENGTH + 1);
+  return Array.from({ length: sliceCount }, (_, start) =>
+    encoded.slice(start, start + SECRET_SLICE_LENGTH)
+  );
+}
+
 function findSecrets(logs: string, secrets: string[]) {
-  return secrets.filter((secret) => encodeSecret(secret).some((encoded) => logs.includes(encoded)));
+  return secrets.filter((secret) =>
+    encodeSecret(secret)
+      .flatMap(sliceSecret)
+      .some((slice) => logs.includes(slice))
+  );
 }
 
 let logs = '';
