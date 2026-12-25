@@ -165,6 +165,10 @@ describe('asking the provider before sealing', () => {
       await storeKeyThroughHarness(harness, `${SAMPLE_API_KEY}${mark}`, 'openai');
     }
     harness.stop();
+    const unreachable = createProviderRegistry({ openai: 'http://127.0.0.1:9' });
+    const body = { appID: CHAT_APP.appID, apiKey: SAMPLE_API_KEY, provider: 'openai' };
+    const stored = await storeKey(body, { providerRegistry: unreachable });
+    expect(stored.status).toBe(201);
     const logged = JSON.stringify(spies.flatMap((spy) => spy.mock.calls));
     for (const spy of spies) spy.mockRestore();
     expect(logged).toContain('OpenAI did not confirm a key');
