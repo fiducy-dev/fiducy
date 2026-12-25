@@ -38,7 +38,7 @@ export function renderWidgetPage(input: WidgetPageInput): string {
 <title>Connect your API key</title>
 <style nonce="${nonce}">${WIDGET_STYLES}</style>
 </head>
-<body class="m-0 bg-white p-4 font-sans text-sm leading-[1.55] text-ink antialiased selection:bg-ink selection:text-white">
+<body class="m-0 bg-white p-4 font-sans text-sm leading-[1.55] wrap-anywhere text-ink antialiased selection:bg-ink selection:text-white">
 <form id="key-form" class="grid grid-cols-[minmax(0,1fr)] gap-2.5" autocomplete="off">
   <div class="flex flex-wrap items-baseline justify-between gap-2">
     <label for="api-key" class="text-[15px] font-semibold tracking-[-0.01em]">Your API key</label>
