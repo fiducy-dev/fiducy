@@ -1,9 +1,11 @@
 import { SEALED_RECORD_FIELDS, fail, succeed } from '@fiducy/core';
+import { PROVIDER_LABELS, isProviderName } from '@fiducy/providers';
 
 import { MAX_API_KEY_LENGTH, MAX_IMPORT_BATCH_SIZE, MAX_RECORD_HEADER_LENGTH } from './constants';
 import { describeFailure } from './responses';
 
 import type { SealedRecord } from '@fiducy/core';
+import type { ProviderName } from '@fiducy/providers';
 import type { GatewayResult, ImportKeysBody, StoreKeyBody } from './types';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -14,6 +16,13 @@ function isNonEmptyString(value: unknown, maximumLength: number): value is strin
   return typeof value === 'string' && value.trim().length > 0 && value.length <= maximumLength;
 }
 
+export function parseProvider(value: unknown): GatewayResult<ProviderName | null> {
+  if (value === undefined || value === null) return succeed(null);
+  if (typeof value === 'string' && isProviderName(value)) return succeed(value);
+  const providerNames = Object.keys(PROVIDER_LABELS).join(', ');
+  return fail(describeFailure(400, `provider must be one of: ${providerNames}`));
+}
+
 export function validateStoreKeyBody(body: unknown): GatewayResult<StoreKeyBody> {
   if (!isRecord(body)) return fail(describeFailure(400, 'Send a JSON body with appID and apiKey'));
   if (!isNonEmptyString(body.appID, 64)) return fail(describeFailure(400, 'appID is required'));
@@ -22,7 +31,9 @@ export function validateStoreKeyBody(body: unknown): GatewayResult<StoreKeyBody>
       describeFailure(400, `apiKey is required and must be under ${MAX_API_KEY_LENGTH} characters`)
     );
   }
-  return succeed({ appID: body.appID, apiKey: body.apiKey.trim() });
+  const provider = parseProvider(body.provider);
+  if (!provider.ok) return provider;
+  return succeed({ appID: body.appID, apiKey: body.apiKey.trim(), provider: provider.value });
 }
 
 export function validateImportKeysBody(body: unknown): GatewayResult<ImportKeysBody> {

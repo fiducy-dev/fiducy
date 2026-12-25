@@ -1,6 +1,6 @@
 import { GATEWAY_ERROR_HEADER } from '@fiducy/core';
 
-import type { MeteredEndpoint } from './types.ts';
+import type { MeteredEndpoint, ProviderName } from './types.ts';
 
 export const STRIPPED_REQUEST_HEADERS = [
   'authorization',
@@ -120,3 +120,22 @@ export const METERED_ENDPOINTS: MeteredEndpoint[] = [
 
 export const SNAPSHOT_SUFFIX_PATTERN =
   /^(-\d{4}(-\d{2}-\d{2})?|-\d{8}|-latest|-preview(-[a-z0-9-]+)?|-exp(-[a-z0-9-]+)?)?$/;
+
+export const PROVIDER_LABELS: Record<ProviderName, string> = {
+  openai: 'OpenAI',
+  anthropic: 'Anthropic',
+  gemini: 'Gemini',
+  openrouter: 'OpenRouter'
+};
+
+export const KEY_PREFIX_OWNERS: [string, ProviderName][] = [
+  ['sk-ant-', 'anthropic'],
+  ['sk-or-', 'openrouter'],
+  ['sk-proj-', 'openai'],
+  ['sk-svcacct-', 'openai'],
+  ['AIza', 'gemini']
+];
+
+export const ENVIRONMENT_LINE_PATTERN = /^(export\s+)?[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*[=:]/;
+export const WHITESPACE_PATTERN = /\s/;
+export const QUOTE_PATTERN = /["'`]/;

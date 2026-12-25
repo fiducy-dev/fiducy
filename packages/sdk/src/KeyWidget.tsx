@@ -6,6 +6,7 @@ import type { KeyWidgetProps } from './types.ts';
 export function KeyWidget({
   gatewayURL,
   appID,
+  provider,
   enclavePCR0,
   enclavePCR16,
   skipAttestation,
@@ -25,6 +26,7 @@ export function KeyWidget({
     const widget = mountKeyWidget({
       gatewayURL,
       appID,
+      provider,
       enclavePCR0,
       enclavePCR16,
       skipAttestation,
@@ -33,7 +35,7 @@ export function KeyWidget({
       onError: (message) => onErrorRef.current?.(message)
     });
     return widget.unmount;
-  }, [gatewayURL, appID, enclavePCR0, enclavePCR16, skipAttestation]);
+  }, [gatewayURL, appID, provider, enclavePCR0, enclavePCR16, skipAttestation]);
 
   return <div ref={containerRef} className={className} />;
 }

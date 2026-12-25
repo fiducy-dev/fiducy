@@ -9,6 +9,7 @@ export interface WidgetSealedRecord {
 export interface MountKeyWidgetOptions {
   gatewayURL: string;
   appID: string;
+  provider?: string;
   container: HTMLElement;
   onHandle: (handle: string, record?: WidgetSealedRecord) => void;
   onError?: (message: string) => void;

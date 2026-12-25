@@ -6,16 +6,21 @@ import type { GatewayCheck } from '@fiducy/core/attestation';
 
 import type { MountKeyWidgetOptions, MountedKeyWidget, WidgetMessage } from './types.ts';
 
-function buildWidgetURL(gatewayURL: string, appID: string): string {
+function buildWidgetURL(gatewayURL: string, appID: string, provider?: string): string {
   const widgetURL = new URL('/widget', gatewayURL);
   widgetURL.searchParams.set('app', appID);
   widgetURL.searchParams.set('origin', window.location.origin);
+  if (provider) widgetURL.searchParams.set('provider', provider);
   return widgetURL.toString();
 }
 
-function createWidgetFrame(gatewayURL: string, appID: string): HTMLIFrameElement {
+function createWidgetFrame(
+  gatewayURL: string,
+  appID: string,
+  provider?: string
+): HTMLIFrameElement {
   const iframe = document.createElement('iframe');
-  iframe.src = buildWidgetURL(gatewayURL, appID);
+  iframe.src = buildWidgetURL(gatewayURL, appID, provider);
   iframe.title = 'Connect your API key';
   iframe.style.border = '0';
   iframe.style.width = '100%';
@@ -45,11 +50,11 @@ function assertWidgetOptions(gatewayURL: string, appID: string): void {
 }
 
 export function mountKeyWidget(options: MountKeyWidgetOptions): MountedKeyWidget {
-  const { gatewayURL, appID, container, onHandle, onError } = options;
+  const { gatewayURL, appID, provider, container, onHandle, onError } = options;
   const onRefused = options.onRefused ?? onError;
   assertWidgetOptions(gatewayURL, appID);
   const gatewayOrigin = new URL(gatewayURL).origin;
-  const iframe = createWidgetFrame(gatewayURL, appID);
+  const iframe = createWidgetFrame(gatewayURL, appID, provider);
   let isMounted = true;
 
   const handleMessage = (event: MessageEvent<WidgetMessage>) => {

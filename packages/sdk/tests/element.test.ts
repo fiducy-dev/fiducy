@@ -53,7 +53,7 @@ function waitForState(page: Page, state: string) {
 async function saveKeyInWidget(page: Page) {
   await waitForState(page, 'connect');
   const widget = page.frameLocator('fiducy-key iframe');
-  await widget.getByLabel('Your API key').fill(SAMPLE_API_KEY);
+  await widget.getByLabel('Your OpenAI API key').fill(SAMPLE_API_KEY);
   await widget.getByRole('button', { name: 'Save key' }).click();
   await waitForState(page, 'connected');
 }
