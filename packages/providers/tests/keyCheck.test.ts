@@ -57,22 +57,25 @@ describe('asking the provider whether a key works', () => {
     expect(request?.headers.get('anthropic-version')).toBe('2023-06-01');
   });
 
-  it('keeps a restricted key that may not list models', async () => {
+  it('neither refuses nor vouches for a key on an answer it does not know', async () => {
     const missingScope = { error: { message: 'Missing scopes: api.model.read', code: null } };
-    expect(await checkOpenAIKeyAgainst(401, missingScope)).toBe('accepted');
-    expect(await checkOpenAIKeyAgainst(403, { error: { message: 'forbidden' } })).toBe('accepted');
-  });
-
-  it('says the provider could not be reached when it rate-limits, fails or is too slow', async () => {
-    expect(await checkOpenAIKeyAgainst(429, { error: { message: 'slow down' } })).toBe(
-      'unreachable'
+    expect(await checkOpenAIKeyAgainst(401, missingScope)).toBe('unconfirmed');
+    expect(await checkOpenAIKeyAgainst(403, { error: { message: 'forbidden' } })).toBe(
+      'unconfirmed'
     );
-    expect(await checkOpenAIKeyAgainst(503, { error: { message: 'down' } })).toBe('unreachable');
-    expect(await checkOpenAIKeyAgainst(200, { data: [] }, 1000)).toBe('unreachable');
+    expect(await checkOpenAIKeyAgainst(404, {})).toBe('unconfirmed');
   });
 
-  it('says the provider could not be reached when nothing answers', async () => {
+  it('leaves the key unconfirmed when the provider rate-limits, fails or is too slow', async () => {
+    expect(await checkOpenAIKeyAgainst(429, { error: { message: 'slow down' } })).toBe(
+      'unconfirmed'
+    );
+    expect(await checkOpenAIKeyAgainst(503, { error: { message: 'down' } })).toBe('unconfirmed');
+    expect(await checkOpenAIKeyAgainst(200, { data: [] }, 1000)).toBe('unconfirmed');
+  });
+
+  it('leaves the key unconfirmed when nothing answers', async () => {
     const registry = createProviderRegistry({ openai: 'http://127.0.0.1:9' });
-    expect(await checkKeyWithProvider(registry.openai, SAMPLE_API_KEY, 500)).toBe('unreachable');
+    expect(await checkKeyWithProvider(registry.openai, SAMPLE_API_KEY, 500)).toBe('unconfirmed');
   });
 });

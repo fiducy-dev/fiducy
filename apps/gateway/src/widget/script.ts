@@ -45,7 +45,7 @@ const submitKey = async (apiKey) => {
   return body;
 };
 const showCheckNote = ({ data, message }) => {
-  if (data.keyCheck !== 'unreachable') return;
+  if (data.keyCheck !== 'unconfirmed') return;
   checkNote.textContent = message + '.';
   checkNote.hidden = false;
 };

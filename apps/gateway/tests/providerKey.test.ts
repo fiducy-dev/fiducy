@@ -147,8 +147,8 @@ describe('asking the provider before sealing', () => {
     const response = await storeKeyThroughHarness(harness, limitedKey, 'openai');
     harness.stop();
     expect(response.status).toBe(201);
-    expect(response.keyCheck).toBe('unreachable');
-    expect(response.message).toContain('OpenAI could not be reached to check the key');
+    expect(response.keyCheck).toBe('unconfirmed');
+    expect(response.message).toContain('OpenAI did not confirm the key');
   });
 
   it('seals a key the provider accepts', async () => {

@@ -204,7 +204,7 @@ describe('widget access rules', () => {
     await page.close();
   });
 
-  it('saves the key and says so when the provider could not check it', async () => {
+  it('saves the key and says so when the provider did not confirm it', async () => {
     const page = await browser.newPage();
     await page.goto(providerHostPage.hostURL);
     const widget = page.frameLocator('iframe');
@@ -212,7 +212,7 @@ describe('widget access rules', () => {
     await widget.getByLabel('Your OpenAI API key').fill(limitedKey);
     await widget.getByRole('button', { name: 'Save key' }).click();
     await page.locator('#result', { hasText: /^kh_/ }).waitFor();
-    const note = widget.getByText('OpenAI could not be reached to check the key.', {
+    const note = widget.getByText('OpenAI did not confirm the key.', {
       exact: false
     });
     expect(await note.isVisible()).toBe(true);

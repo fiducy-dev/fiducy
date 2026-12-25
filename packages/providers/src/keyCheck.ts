@@ -1,4 +1,4 @@
-import { KEY_CHECK_TIMEOUT_MILLISECONDS, RATE_LIMITED_STATUS } from './constants.ts';
+import { KEY_CHECK_TIMEOUT_MILLISECONDS } from './constants.ts';
 
 import type { KeyCheck, KeyCheckOutcome, ProviderConfiguration } from './types.ts';
 import type { ProviderName } from './types.ts';
@@ -64,10 +64,9 @@ export async function checkKeyWithProvider(
       redirect: 'error',
       signal: AbortSignal.timeout(timeoutMilliseconds)
     });
-    if (response.status === RATE_LIMITED_STATUS || response.status >= 500) return 'unreachable';
     if (keyCheck.isRefusal(response.status, await readJSON(response))) return 'refused';
-    return 'accepted';
+    return response.ok ? 'accepted' : 'unconfirmed';
   } catch {
-    return 'unreachable';
+    return 'unconfirmed';
   }
 }

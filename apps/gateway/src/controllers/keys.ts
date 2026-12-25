@@ -68,7 +68,7 @@ function describeRefusal(provider: ProviderName): string {
 function describeKeyCheck({ provider, keyCheck }: CheckedKey): string {
   const label = PROVIDER_LABELS[provider];
   if (keyCheck === 'accepted') return `${label} accepted the key`;
-  return `${label} could not be reached to check the key. If a chat fails, paste the key again`;
+  return `${label} did not confirm the key. If a chat fails, paste the key again`;
 }
 
 async function sealWidgetKey(

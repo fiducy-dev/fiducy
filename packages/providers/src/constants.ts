@@ -141,4 +141,3 @@ export const WHITESPACE_PATTERN = /\s/;
 export const QUOTE_PATTERN = /["'`]/;
 
 export const KEY_CHECK_TIMEOUT_MILLISECONDS = 5000;
-export const RATE_LIMITED_STATUS = 429;
