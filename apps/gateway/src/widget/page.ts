@@ -51,7 +51,7 @@ export function renderWidgetPage(input: WidgetPageInput): string {
     </div>
     <button id="save-button" type="submit" class="inline-flex h-9 shrink-0 cursor-pointer items-center border border-primary bg-primary px-3 font-medium text-white shadow-xs hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-1 disabled:cursor-wait disabled:opacity-64">Save key</button>
   </div>
-  <p id="protection" class="${protection === 'enclave' ? 'm-0 text-xs font-light text-muted-foreground' : 'm-0 text-xs text-ink'}">${escapeHTML(describeProtection(protection, appName))}</p>
+  <p id="protection" class="${protection === 'enclave' ? 'm-0 text-xs font-light wrap-anywhere text-muted-foreground' : 'm-0 text-xs wrap-anywhere text-ink'}">${escapeHTML(describeProtection(protection, appName))}</p>
   <p id="status" class="m-0 min-h-[1.55em] text-[13px] data-[state=error]:text-destructive" role="status"></p>
 </form>
 <div id="saved" class="grid grid-cols-[minmax(0,1fr)] animate-settle gap-2.5 motion-reduce:animate-none" hidden>
@@ -59,7 +59,7 @@ export function renderWidgetPage(input: WidgetPageInput): string {
     <p class="m-0 text-[15px] font-semibold tracking-[-0.01em]">Key saved and encrypted.</p>
     <span id="key-hint" class="font-mono text-xs text-muted-foreground"></span>
   </div>
-  <p class="m-0 text-xs font-light text-muted-foreground">${escapeHTML(appName)} now holds a handle, not your key. You can revoke it at any time.</p>
+  <p class="m-0 text-xs font-light wrap-anywhere text-muted-foreground">${escapeHTML(appName)} now holds a handle, not your key. You can revoke it at any time.</p>
 </div>
 <p class="mt-3.5 mb-0 border-t border-dashed border-border pt-2.5 text-[11px] text-muted-foreground">Secured by Fiducy</p>
 <script nonce="${nonce}">${buildWidgetScript(appID, parentOrigin)}</script>

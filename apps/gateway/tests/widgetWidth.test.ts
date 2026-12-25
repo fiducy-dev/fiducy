@@ -8,9 +8,7 @@ import { startHostPage } from './hostPage';
 import type { Browser, Frame, Page } from 'playwright';
 import type { AppRegistration } from '../src/types';
 
-const PHONE_WIDTHS = [320, 360];
-
-const longNameApp: AppRegistration = {
+const spacedNameApp: AppRegistration = {
   appID: 'app_widewords',
   name: 'Northwind Research Assistant for Enterprise Knowledge Teams and Partner Agencies',
   appSecret: 'app_sk_widewords_4Lz5Ub2Qw8Ym1Kp',
@@ -18,11 +16,22 @@ const longNameApp: AppRegistration = {
   allowedOrigins: []
 };
 
+const unbrokenNameApp: AppRegistration = {
+  ...spacedNameApp,
+  appID: 'app_unbroken',
+  name: 'NorthwindResearchAssistantForEnterpriseKnowledgeTeamsAndPartnerAgenciesWorldwide',
+  allowedOrigins: []
+};
+
+const WIDTH_CASES = [spacedNameApp, unbrokenNameApp].flatMap((app) =>
+  [320, 360].map((width) => ({ app, width }))
+);
+
 let harness: Awaited<ReturnType<typeof startGatewayHarness>>;
 let browser: Browser;
 
 beforeAll(async () => {
-  harness = await startGatewayHarness([longNameApp]);
+  harness = await startGatewayHarness([spacedNameApp, unbrokenNameApp]);
   browser = await chromium.launch();
 }, 30000);
 
@@ -61,9 +70,9 @@ async function openWidget(app: AppRegistration, width: number) {
 }
 
 describe('the key widget on a narrow phone', () => {
-  for (const width of PHONE_WIDTHS) {
-    it(`fits ${width} px before and after saving a key, with an 80 character app name`, async () => {
-      const { page, widget, hostPage } = await openWidget(longNameApp, width);
+  for (const { app, width } of WIDTH_CASES) {
+    it(`fits ${width} px before and after saving a key in ${app.appID}`, async () => {
+      const { page, widget, hostPage } = await openWidget(app, width);
       const beforeSaving = await measureOverflow(page, width);
       await widget.getByLabel('Your API key').fill(SAMPLE_API_KEY);
       await widget.getByRole('button', { name: 'Save key' }).click();
