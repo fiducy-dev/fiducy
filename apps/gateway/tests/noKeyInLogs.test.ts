@@ -1,5 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it } from 'bun:test';
+import { beforeAll, describe, expect, it } from 'bun:test';
 
+import { parseHandle } from '@fiducy/core';
 import { SAMPLE_API_KEY, startMockProvider } from '@fiducy/testing';
 import { startGatewayProcess } from './gatewayProcess';
 import { DESK_APP } from './harness';
@@ -43,23 +44,37 @@ function postJSON(appSecret: string | null, handle: string | null, body: string,
   return { method: 'POST', headers, body };
 }
 
-async function storeKey(gatewayURL: string, appID: string) {
-  const stored = await callGateway(
-    gatewayURL,
-    '/keys',
-    postJSON(null, null, JSON.stringify({ appID, apiKey: SAMPLE_API_KEY }))
-  );
-  const { data } = JSON.parse(stored.body);
-  return { status: stored.status, handle: String(data.handle), record: data.record };
+function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
 }
 
-function tamperRecord(record: Record<string, string>) {
-  const ciphertext = record.ciphertext ?? '';
-  const flipped = ciphertext.startsWith('A') ? 'B' : 'A';
-  const tampered = { ...record, ciphertext: `${flipped}${ciphertext.slice(1)}` };
+async function storeKey(gatewayURL: string, appID: string) {
+  const body = JSON.stringify({ appID, apiKey: SAMPLE_API_KEY });
+  const stored = await callGateway(gatewayURL, '/keys', postJSON(null, null, body));
+  const parsed: unknown = JSON.parse(stored.body);
+  const data = isObject(parsed) && isObject(parsed.data) ? parsed.data : null;
+  if (typeof data?.handle !== 'string') throw new Error(`No handle came back: ${stored.body}`);
+  return { status: stored.status, handle: data.handle, record: data.record };
+}
+
+function tamperRecord(record: unknown) {
+  if (!isObject(record) || typeof record.ciphertext !== 'string')
+    throw new Error('The app did not get its key record back');
+  const flipped = record.ciphertext.startsWith('A') ? 'B' : 'A';
+  const tampered = { ...record, ciphertext: `${flipped}${record.ciphertext.slice(1)}` };
   return Buffer.from(JSON.stringify(tampered)).toString('base64url');
 }
 
+function readHandle(handle: string) {
+  const parsed = parseHandle(handle);
+  if (!parsed.ok) throw new Error(`The gateway returned a malformed handle: ${handle}`);
+  return {
+    keyID: parsed.value.keyID,
+    secret: Buffer.from(parsed.value.shareA).toString('base64url')
+  };
+}
+
+const CHAT_PATH = '/openai/v1/chat/completions';
 const CHAT_BODY = JSON.stringify({ model: 'gpt-4o-mini', messages: [] });
 const STREAM_BODY = JSON.stringify({ model: 'gpt-4o-mini', messages: [], stream: true });
 const MESSAGES_BODY = JSON.stringify({ model: 'claude-sonnet-4-5', max_tokens: 64, stream: true });
@@ -69,37 +84,22 @@ async function driveKeyPaths(gatewayURL: string) {
   const desk = await storeKey(gatewayURL, importingApp.appID);
   const kept = await storeKey(gatewayURL, recordKeepingApp.appID);
   const metered = await storeKey(gatewayURL, meteredApp.appID);
+  const callProvider = (app: AppRegistration, handle: string, body: string, record?: string) =>
+    callGateway(gatewayURL, CHAT_PATH, postJSON(app.appSecret, handle, body, record));
   const deskCall = (path: string, body: string) =>
     callGateway(gatewayURL, path, postJSON(importingApp.appSecret, desk.handle, body));
-  const keyID = desk.handle.slice(3).split('.')[0];
   const statuses = {
     addKey: [desk.status, kept.status, metered.status],
-    call: (await deskCall('/openai/v1/chat/completions', CHAT_BODY)).status,
-    streamingCall: (await deskCall('/openai/v1/chat/completions', STREAM_BODY)).status,
+    call: (await deskCall(CHAT_PATH, CHAT_BODY)).status,
+    streamingCall: (await deskCall(CHAT_PATH, STREAM_BODY)).status,
     anthropicStream: (await deskCall('/anthropic/v1/messages', MESSAGES_BODY)).status,
     providerErrorRepeatingKey: (await deskCall('/openai/v1/invalid-key', CHAT_BODY)).status,
     malformedKeyBody: (await callGateway(gatewayURL, '/keys', postJSON(null, null, MALFORMED_BODY)))
       .status,
-    malformedMeteredBody: (
-      await callGateway(
-        gatewayURL,
-        '/openai/v1/chat/completions',
-        postJSON(meteredApp.appSecret, metered.handle, MALFORMED_BODY)
-      )
-    ).status,
-    keySentAsHandle: (
-      await callGateway(
-        gatewayURL,
-        '/openai/v1/chat/completions',
-        postJSON(importingApp.appSecret, SAMPLE_API_KEY, CHAT_BODY)
-      )
-    ).status,
+    malformedMeteredBody: (await callProvider(meteredApp, metered.handle, MALFORMED_BODY)).status,
+    keySentAsHandle: (await callProvider(importingApp, SAMPLE_API_KEY, CHAT_BODY)).status,
     tamperedRecord: (
-      await callGateway(
-        gatewayURL,
-        '/openai/v1/chat/completions',
-        postJSON(recordKeepingApp.appSecret, kept.handle, CHAT_BODY, tamperRecord(kept.record))
-      )
+      await callProvider(recordKeepingApp, kept.handle, CHAT_BODY, tamperRecord(kept.record))
     ).status,
     importKeys: (
       await callGateway(
@@ -109,7 +109,7 @@ async function driveKeyPaths(gatewayURL: string) {
       )
     ).status,
     revokeKey: (
-      await callGateway(gatewayURL, `/keys/${keyID}`, {
+      await callGateway(gatewayURL, `/keys/${readHandle(desk.handle).keyID}`, {
         method: 'DELETE',
         headers: { authorization: `Bearer ${importingApp.appSecret}` }
       })
@@ -122,7 +122,7 @@ async function driveUnreachableProvider(gatewayURL: string) {
   const stored = await storeKey(gatewayURL, importingApp.appID);
   const called = await callGateway(
     gatewayURL,
-    '/openai/v1/chat/completions',
+    CHAT_PATH,
     postJSON(importingApp.appSecret, stored.handle, CHAT_BODY)
   );
   return { status: called.status, handle: stored.handle };
@@ -160,13 +160,8 @@ beforeAll(async () => {
   unreachableLogs = await offlineGateway.stop();
 }, 30000);
 
-afterAll(() => {
-  logs = '';
-  unreachableLogs = '';
-});
-
-describe('the gateway logs of a real gateway process', () => {
-  it('ran every key path and answered each as a user would see it', () => {
+describe('a real gateway process', () => {
+  it('answers every key path with the status a user would see', () => {
     expect({ ...drive.statuses, unreachableProvider: unreachable.status }).toEqual({
       addKey: [201, 201, 201],
       call: 200,
@@ -183,19 +178,19 @@ describe('the gateway logs of a real gateway process', () => {
     });
   });
 
-  it('captured what the process printed', () => {
+  it('prints to the output the test reads', () => {
     expect(logs).toContain('Gateway listening on');
     expect(unreachableLogs).toContain('Provider request failed');
   });
 
-  it('never print a provider key, in plain text or encoded', () => {
+  it('never logs a provider key, in plain text or encoded', () => {
     const keys = [SAMPLE_API_KEY, IMPORTED_API_KEY];
     expect(findSecrets(`${logs}${unreachableLogs}`, keys)).toEqual([]);
   });
 
-  it('never print the secret part of a handle or an app secret', () => {
+  it('never logs the secret part of a handle or an app secret', () => {
     const handleSecrets = [...drive.handles, unreachable.handle].map(
-      (handle) => handle.split('.')[1] ?? handle
+      (handle) => readHandle(handle).secret
     );
     const appSecrets = LOGGED_APPS.map((app) => app.appSecret);
     expect(findSecrets(`${logs}${unreachableLogs}`, [...handleSecrets, ...appSecrets])).toEqual([]);

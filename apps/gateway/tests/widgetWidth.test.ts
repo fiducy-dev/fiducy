@@ -5,7 +5,7 @@ import { SAMPLE_API_KEY } from '@fiducy/testing';
 import { startGatewayHarness } from './harness';
 import { startHostPage } from './hostPage';
 
-import type { Browser, Page } from 'playwright';
+import type { Browser, Frame, Page } from 'playwright';
 import type { AppRegistration } from '../src/types';
 
 const PHONE_WIDTHS = [320, 360];
@@ -31,6 +31,14 @@ afterAll(async () => {
   harness.stop();
 });
 
+async function measureDocumentOverflow(frame: Frame) {
+  const overflow: unknown = await frame.evaluate(
+    'document.documentElement.scrollWidth - window.innerWidth'
+  );
+  if (typeof overflow !== 'number') throw new Error('The widget page did not report its width');
+  return overflow;
+}
+
 async function measureOverflow(page: Page, width: number) {
   const frame = page.frames().find((candidate) => candidate.url().includes('/widget'));
   if (!frame) throw new Error('The widget frame did not load');
@@ -38,10 +46,7 @@ async function measureOverflow(page: Page, width: number) {
   if (!frameBox) throw new Error('The widget frame has no layout box');
   return {
     frameOverflow: Math.max(0, frameBox.x + frameBox.width - width),
-    widgetOverflow: Math.max(
-      0,
-      await frame.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
-    )
+    widgetOverflow: Math.max(0, await measureDocumentOverflow(frame))
   };
 }
 
