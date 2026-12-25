@@ -77,3 +77,10 @@ export interface MeterRequestInput {
 export type MeterRequestError = 'endpoint_not_metered' | 'invalid_body';
 
 export type JSONObject = Record<string, unknown>;
+
+export type KeyCheckOutcome = 'accepted' | 'refused' | 'unreachable';
+
+export interface KeyCheck {
+  path: string;
+  isRefusal: (status: number, body: unknown) => boolean;
+}

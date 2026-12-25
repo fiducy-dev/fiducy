@@ -139,3 +139,6 @@ export const KEY_PREFIX_OWNERS: [string, ProviderName][] = [
 export const ENVIRONMENT_LINE_PATTERN = /^(export\s+)?[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*[=:]/;
 export const WHITESPACE_PATTERN = /\s/;
 export const QUOTE_PATTERN = /["'`]/;
+
+export const KEY_CHECK_TIMEOUT_MILLISECONDS = 5000;
+export const RATE_LIMITED_STATUS = 429;

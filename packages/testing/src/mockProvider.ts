@@ -1,4 +1,5 @@
 import { SAMPLE_API_KEY } from './fixtures';
+import { answerKeyCheck } from './keyChecks';
 
 import type { RecordedRequest } from './types';
 
@@ -120,7 +121,7 @@ export function startMockProvider() {
       const path = new URL(request.url).pathname;
       const body = await request.text();
       recordedRequests.push({ path, headers: request.headers, body });
-      return answerMockProviderRequest(path, body);
+      return answerKeyCheck(path, request.headers) ?? answerMockProviderRequest(path, body);
     }
   });
   return { server, recordedRequests, baseURL: `http://localhost:${server.port}` };

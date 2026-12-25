@@ -73,6 +73,7 @@ export function renderWidgetPage(input: WidgetPageInput): string {
     <p class="m-0 text-[15px] font-semibold tracking-[-0.01em]">Key saved and encrypted.</p>
     <span id="key-hint" class="font-mono text-xs text-muted-foreground"></span>
   </div>
+  <p id="check-note" class="m-0 text-xs text-ink" hidden></p>
   <p class="m-0 text-xs font-light text-muted-foreground">${escapeHTML(appName)} now holds a handle, not your key. You can revoke it at any time.</p>
 </div>
 <p class="mt-3.5 mb-0 border-t border-dashed border-border pt-2.5 text-[11px] text-muted-foreground">Secured by Fiducy</p>
