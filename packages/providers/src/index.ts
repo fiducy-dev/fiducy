@@ -1,4 +1,6 @@
 export { createProviderRegistry } from './registry.ts';
+export { PROVIDER_LABELS } from './constants.ts';
+export { findKeyFormatProblem, isProviderName } from './keyFormat.ts';
 export { meterRequest } from './meter.ts';
 export { estimateCostInMicrodollars, findModelPrice } from './pricing.ts';
 export { relayResponse } from './relay.ts';

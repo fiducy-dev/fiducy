@@ -31,7 +31,7 @@ export async function signInAndConnectKey(page: Page, appURL: string) {
   await ask(page, 'Connect your OpenAI key to keep going');
 
   const widget = page.frameLocator('fiducy-key iframe');
-  await widget.getByLabel('Your API key').fill(SAMPLE_API_KEY);
+  await widget.getByLabel('Your OpenAI API key').fill(SAMPLE_API_KEY);
   await widget.getByRole('button', { name: 'Save key' }).click();
   await waitForKeyState(page, 'connected');
   await ask(page, 'Hello');

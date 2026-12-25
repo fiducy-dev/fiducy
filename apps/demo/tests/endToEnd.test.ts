@@ -38,7 +38,7 @@ async function askAndConnect(page: Page, question: string) {
   await sendMessage(page, question);
   await page.getByText('Connect your OpenAI key', { exact: true }).waitFor();
   const widget = page.frameLocator('.fiducy-tool iframe');
-  await widget.getByLabel('Your API key').fill(SAMPLE_API_KEY);
+  await widget.getByLabel('Your OpenAI API key').fill(SAMPLE_API_KEY);
   await widget.getByRole('button', { name: 'Save key' }).click();
   await page.getByText('OpenAI key connected').waitFor();
   await page.getByText('Here is a summary.').waitFor();

@@ -10,6 +10,7 @@ import type { AppRegistration } from '../src/types';
 
 let harness: Awaited<ReturnType<typeof startGatewayHarness>>;
 let hostPage: Awaited<ReturnType<typeof startHostPage>>;
+let providerHostPage: Awaited<ReturnType<typeof startHostPage>>;
 let browser: Browser;
 
 const MINIMUM_TOUCH_TARGET_PIXELS = 44;
@@ -33,13 +34,15 @@ const widgetApp: AppRegistration = {
 beforeAll(async () => {
   harness = await startGatewayHarness([widgetApp]);
   hostPage = await startHostPage(harness.gatewayURL, widgetApp.appID);
-  widgetApp.allowedOrigins.push(hostPage.hostURL);
+  providerHostPage = await startHostPage(harness.gatewayURL, widgetApp.appID, 'openai');
+  widgetApp.allowedOrigins.push(hostPage.hostURL, providerHostPage.hostURL);
   browser = await chromium.launch();
 }, 30000);
 
 afterAll(async () => {
   await browser.close();
   hostPage.server.stop(true);
+  providerHostPage.server.stop(true);
   harness.stop();
 });
 
@@ -169,5 +172,21 @@ describe('widget access rules', () => {
       body: JSON.stringify({ appID: widgetApp.appID, apiKey: SAMPLE_API_KEY })
     });
     expect(response.status).toBe(403);
+  });
+
+  it('names the provider and catches a key pasted from another provider', async () => {
+    const page = await browser.newPage();
+    await page.goto(providerHostPage.hostURL);
+    const widget = page.frameLocator('iframe');
+    const input = widget.getByLabel('Your OpenAI API key');
+    expect(await input.getAttribute('placeholder')).toBe('Paste your OpenAI key');
+    await input.fill('sk-ant-api03-7Hc3Bk8Pz1Ys5UeQw2Lr9Tn4Wd6Mx0Va-Fg');
+    await widget.getByRole('button', { name: 'Save key' }).click();
+    await page.locator('#result', { hasText: /^error/ }).waitFor();
+    expect(await widget.getByRole('status').first().textContent()).toBe(
+      'This looks like an Anthropic key. Paste your OpenAI key.'
+    );
+    expect(await widget.getByText('Key saved and encrypted.').isVisible()).toBe(false);
+    await page.close();
   });
 });

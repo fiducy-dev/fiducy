@@ -1,5 +1,9 @@
+import { PROVIDER_LABELS } from '@fiducy/providers';
+
 import { buildWidgetScript } from './script';
 import { WIDGET_STYLES } from './styles';
+
+import type { ProviderName } from '@fiducy/providers';
 
 import type { WidgetPageInput, WidgetProtection } from '../types';
 
@@ -28,8 +32,18 @@ function describeProtection(protection: WidgetProtection, appName: string): stri
   return `${appName} never sees your key. It is sealed and only opened to call your AI provider.`;
 }
 
+function describeKeyField(provider: ProviderName | null) {
+  if (!provider) return { label: 'Your API key', placeholder: 'sk-...' };
+  const providerLabel = PROVIDER_LABELS[provider];
+  return {
+    label: `Your ${providerLabel} API key`,
+    placeholder: `Paste your ${providerLabel} key`
+  };
+}
+
 export function renderWidgetPage(input: WidgetPageInput): string {
-  const { appID, appName, parentOrigin, nonce, protection } = input;
+  const { appID, appName, parentOrigin, nonce, protection, provider } = input;
+  const keyField = describeKeyField(provider);
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -41,12 +55,12 @@ export function renderWidgetPage(input: WidgetPageInput): string {
 <body class="m-0 bg-white p-4 font-sans text-sm leading-[1.55] text-ink antialiased selection:bg-ink selection:text-white">
 <form id="key-form" class="grid grid-cols-[minmax(0,1fr)] gap-2.5" autocomplete="off">
   <div class="flex flex-wrap items-baseline justify-between gap-2">
-    <label for="api-key" class="text-[15px] font-semibold tracking-[-0.01em]">Your API key</label>
+    <label for="api-key" class="text-[15px] font-semibold tracking-[-0.01em]">${keyField.label}</label>
     ${PROTECTION_BADGES[protection]}
   </div>
   <div class="flex gap-2">
     <div class="flex min-w-0 flex-1 items-center border border-input bg-white shadow-xs/5 transition-shadow focus-within:border-ink focus-within:ring-2 focus-within:ring-ink/10">
-      <input id="api-key" name="api-key" type="password" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="sk-..." required class="h-9 min-w-0 flex-1 border-0 bg-transparent px-3 font-mono text-[13px] outline-none pointer-coarse:h-11 [font-variant-ligatures:none] placeholder:text-muted-foreground">
+      <input id="api-key" name="api-key" type="password" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" placeholder="${keyField.placeholder}" required class="h-9 min-w-0 flex-1 border-0 bg-transparent px-3 font-mono text-[13px] outline-none pointer-coarse:h-11 [font-variant-ligatures:none] placeholder:text-muted-foreground">
       <button id="toggle-button" type="button" aria-controls="api-key" aria-pressed="false" class="mr-1 h-7 cursor-pointer px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-ink focus-visible:ring-2 focus-visible:ring-ink pointer-coarse:mr-0 pointer-coarse:h-11">Show</button>
     </div>
     <button id="save-button" type="submit" class="inline-flex h-9 shrink-0 cursor-pointer items-center border border-primary bg-primary px-3 font-medium text-white shadow-xs hover:bg-primary/90 focus-visible:ring-2 focus-visible:ring-ink focus-visible:ring-offset-1 disabled:cursor-wait disabled:opacity-64 pointer-coarse:h-11">Save key</button>
@@ -62,7 +76,7 @@ export function renderWidgetPage(input: WidgetPageInput): string {
   <p class="m-0 text-xs font-light text-muted-foreground">${escapeHTML(appName)} now holds a handle, not your key. You can revoke it at any time.</p>
 </div>
 <p class="mt-3.5 mb-0 border-t border-dashed border-border pt-2.5 text-[11px] text-muted-foreground">Secured by Fiducy</p>
-<script nonce="${nonce}">${buildWidgetScript(appID, parentOrigin)}</script>
+<script nonce="${nonce}">${buildWidgetScript(appID, parentOrigin, provider)}</script>
 </body>
 </html>`;
 }

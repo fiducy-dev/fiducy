@@ -1,4 +1,5 @@
 import { sealSecret } from '@fiducy/core';
+import { findKeyFormatProblem } from '@fiducy/providers';
 
 import { authenticateApp, identifyRevokeCaller, refuseFrozenApp } from '../authentication';
 import { respondWith, respondWithFailure, respondWithRateLimit } from '../responses';
@@ -48,7 +49,12 @@ export async function storeKey(request: Request, dependencies: GatewayDependenci
   const active = refuseFrozenApp(app);
   if (!active.ok) return respondWithFailure(active.error);
 
-  const sealed = await sealAndStore(app, body.value.apiKey, 'widget', dependencies);
+  const { apiKey, provider } = body.value;
+  const formatProblem =
+    provider && !dependencies.mockProviders && findKeyFormatProblem(provider, apiKey);
+  if (formatProblem) return respondWith(400, null, formatProblem);
+
+  const sealed = await sealAndStore(app, apiKey, 'widget', dependencies);
   if (sealed.record) {
     return respondWith(201, sealed, 'Key sealed. Store the handle and the record');
   }

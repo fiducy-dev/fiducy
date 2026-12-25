@@ -138,6 +138,7 @@ export function createFiducyKeyElement(): CustomElementConstructor {
       this.#show('connect', content);
       this.#widget = mountKeyWidget({
         ...config,
+        provider,
         container: frame,
         onHandle: (handle, record) => this.#save(provider, config, handle, record),
         onError: (message) => this.#emit(FIDUCY_KEY_EVENTS.error, { message }),

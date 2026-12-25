@@ -19,6 +19,7 @@ export function ConnectKeyWidget({
     <KeyWidget
       gatewayURL={gatewayURL}
       appID={appID}
+      provider={provider}
       enclavePCR0={enclavePCR0}
       enclavePCR16={enclavePCR16}
       skipAttestation={skipAttestation}

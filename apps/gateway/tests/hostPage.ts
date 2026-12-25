@@ -1,6 +1,6 @@
 import { resolve } from 'node:path';
 
-export async function startHostPage(gatewayURL: string, appID: string) {
+export async function startHostPage(gatewayURL: string, appID: string, provider?: string) {
   const build = await Bun.build({
     entrypoints: [resolve(import.meta.dir, '../../../packages/widget/src/index.ts')],
     target: 'browser',
@@ -17,6 +17,7 @@ const result = document.getElementById('result');
 mountKeyWidget({
   gatewayURL: '${gatewayURL}',
   appID: '${appID}',
+  provider: ${JSON.stringify(provider)},
   container: document.getElementById('slot'),
   onHandle: (handle) => { result.textContent = handle; },
   onError: (message) => { result.textContent = 'error: ' + message; }

@@ -38,6 +38,8 @@ It reads the gateway URL and app ID from your key route (`GET /api/fiducy/config
 
 Importing `@fiducy/sdk/element` defines the tag once. The wrappers do this for you.
 
+The key box names the provider ("Your OpenAI API key") and refuses a paste that is certainly wrong before it seals anything: a space, line break or hidden character inside the key, quotes, a whole `OPENAI_API_KEY=...` line, or a key with another provider's prefix, such as an `sk-ant-` key in the OpenAI box. It accepts any prefix it does not know.
+
 | Attribute | Default | |
 | --- | --- | --- |
 | `provider` | required | `openai`, `anthropic`, `gemini` or `openrouter` |

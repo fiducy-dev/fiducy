@@ -1,0 +1,110 @@
+import { describe, expect, it } from 'bun:test';
+
+import { createLocalKeyWrapper } from '@fiducy/core';
+import { createProviderRegistry } from '@fiducy/providers';
+import { SAMPLE_API_KEY } from '@fiducy/testing';
+
+import { createMemoryAppDirectory, createMemoryKeyStore } from '../src/memoryStores';
+import { createMemoryUsageLedger } from '../src/memoryStores';
+import { createGateway } from '../src/router';
+import { CHAT_APP } from './harness';
+
+import type { GatewayDependencies } from '../src/types';
+
+const ANTHROPIC_KEY = 'sk-ant-api03-7Hc3Bk8Pz1Ys5UeQw2Lr9Tn4Wd6Mx0Va-Fg';
+
+async function createTestGateway(options: Partial<GatewayDependencies> = {}) {
+  return createGateway({
+    keyWrapper: createLocalKeyWrapper(crypto.getRandomValues(new Uint8Array(32))),
+    keyStore: createMemoryKeyStore(),
+    appDirectory: await createMemoryAppDirectory([CHAT_APP]),
+    usageLedger: createMemoryUsageLedger(),
+    providerRegistry: createProviderRegistry(),
+    ...options
+  });
+}
+
+async function openWidget(provider: string | null, options: Partial<GatewayDependencies> = {}) {
+  const gateway = await createTestGateway(options);
+  const widgetURL = new URL('http://gateway/widget');
+  widgetURL.searchParams.set('app', CHAT_APP.appID);
+  widgetURL.searchParams.set('origin', CHAT_APP.allowedOrigins[0] ?? '');
+  if (provider !== null) widgetURL.searchParams.set('provider', provider);
+  const response = await gateway(new Request(widgetURL.toString()));
+  return { status: response.status, text: await response.text() };
+}
+
+async function storeKey(body: object, options: Partial<GatewayDependencies> = {}) {
+  const gateway = await createTestGateway(options);
+  const response = await gateway(
+    new Request('http://gateway/keys', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ appID: CHAT_APP.appID, ...body })
+    })
+  );
+  const responseBody = (await response.json()) as { message: string };
+  return { status: response.status, message: responseBody.message };
+}
+
+describe('a widget opened for one provider', () => {
+  it('names the provider in the label and the placeholder', async () => {
+    const widget = await openWidget('openai');
+    expect(widget.status).toBe(200);
+    expect(widget.text).toContain('>Your OpenAI API key</label>');
+    expect(widget.text).toContain('placeholder="Paste your OpenAI key"');
+    expect(widget.text).toContain('"provider":"openai"');
+  });
+
+  it('refuses a provider it does not know', async () => {
+    const widget = await openWidget('mistral');
+    expect(widget.status).toBe(400);
+    expect(widget.text).toBe('provider must be one of: openai, anthropic, gemini, openrouter');
+  });
+
+  it('keeps the generic label when no provider is named', async () => {
+    const widget = await openWidget(null);
+    expect(widget.status).toBe(200);
+    expect(widget.text).toContain('>Your API key</label>');
+    expect(widget.text).toContain('placeholder="sk-..."');
+  });
+});
+
+describe('storing a key for one provider', () => {
+  it('seals a key in the right shape', async () => {
+    expect((await storeKey({ apiKey: SAMPLE_API_KEY, provider: 'openai' })).status).toBe(201);
+  });
+
+  it('refuses a key that belongs to another provider and says whose it is', async () => {
+    expect(await storeKey({ apiKey: ANTHROPIC_KEY, provider: 'openai' })).toEqual({
+      status: 400,
+      message: 'This looks like an Anthropic key. Paste your OpenAI key.'
+    });
+  });
+
+  it('refuses a pasted environment line without repeating the key', async () => {
+    const refusal = await storeKey({
+      apiKey: `OPENAI_API_KEY=${SAMPLE_API_KEY}`,
+      provider: 'openai'
+    });
+    expect(refusal.status).toBe(400);
+    expect(refusal.message).not.toContain(SAMPLE_API_KEY);
+  });
+
+  it('refuses a provider it does not know', async () => {
+    const refusal = await storeKey({ apiKey: SAMPLE_API_KEY, provider: 'mistral' });
+    expect(refusal.status).toBe(400);
+  });
+
+  it('seals any string when no provider is named', async () => {
+    expect((await storeKey({ apiKey: ANTHROPIC_KEY })).status).toBe(201);
+  });
+
+  it('seals any string on a test gateway with mock providers', async () => {
+    const stored = await storeKey(
+      { apiKey: 'made up key', provider: 'openai' },
+      { mockProviders: true }
+    );
+    expect(stored.status).toBe(201);
+  });
+});

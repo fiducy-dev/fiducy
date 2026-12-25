@@ -1,7 +1,18 @@
 import { WIDGET_MESSAGE_TYPES } from '@fiducy/widget/constants';
 
-export function buildWidgetScript(appID: string, parentOrigin: string): string {
-  const settings = JSON.stringify({ appID, parentOrigin, messageTypes: WIDGET_MESSAGE_TYPES });
+import type { ProviderName } from '@fiducy/providers';
+
+export function buildWidgetScript(
+  appID: string,
+  parentOrigin: string,
+  provider: ProviderName | null
+): string {
+  const settings = JSON.stringify({
+    appID,
+    parentOrigin,
+    provider,
+    messageTypes: WIDGET_MESSAGE_TYPES
+  });
   return `
 const settings = ${settings.replaceAll('<', '\\u003c')};
 const form = document.getElementById('key-form');
@@ -26,7 +37,7 @@ const submitKey = async (apiKey) => {
   const response = await fetch('/keys', {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ appID: settings.appID, apiKey })
+    body: JSON.stringify({ appID: settings.appID, apiKey, provider: settings.provider })
   });
   const body = await response.json();
   if (!response.ok) throw new Error(body.message);

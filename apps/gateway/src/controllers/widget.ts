@@ -1,3 +1,4 @@
+import { parseProvider } from '../validators';
 import { WIDGET_FONT } from '../widget/font';
 import { buildWidgetSecurityHeaders, renderWidgetPage } from '../widget/page';
 
@@ -21,10 +22,19 @@ export async function serveWidget(request: Request, dependencies: GatewayDepende
   if (!app.allowedOrigins.includes(parentOrigin)) {
     return new Response('This site is not allowed to embed the key widget', { status: 403 });
   }
+  const provider = parseProvider(searchParams.get('provider'));
+  if (!provider.ok) return new Response(provider.error.message, { status: 400 });
   const nonce = createNonce();
   const protection = readProtection(dependencies);
   const { appID, name: appName } = app;
-  const page = renderWidgetPage({ appID, appName, parentOrigin, nonce, protection });
+  const page = renderWidgetPage({
+    appID,
+    appName,
+    parentOrigin,
+    nonce,
+    protection,
+    provider: provider.value
+  });
   return new Response(page, { headers: buildWidgetSecurityHeaders(nonce, parentOrigin) });
 }
 

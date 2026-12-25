@@ -89,6 +89,7 @@ export interface ResolvedGatewayDependencies extends GatewayDependencies {
 export interface StoreKeyBody {
   appID: string;
   apiKey: string;
+  provider: ProviderName | null;
 }
 
 export interface ImportKeysBody {
@@ -121,6 +122,7 @@ export interface WidgetPageInput {
   parentOrigin: string;
   nonce: string;
   protection: WidgetProtection;
+  provider: ProviderName | null;
 }
 
 export type RequestHandler = (request: Request) => Promise<Response>;
