@@ -138,4 +138,5 @@ export const KEY_PREFIX_OWNERS: [string, ProviderName][] = [
 
 export const ENVIRONMENT_LINE_PATTERN = /^(export\s+)?[A-Z][A-Z0-9]*_[A-Z0-9_]*\s*[=:]/;
 export const WHITESPACE_PATTERN = /\s/;
-export const QUOTE_PATTERN = /["'`]/;
+export const QUOTE_PATTERN = /["'`\u2018\u2019\u201c\u201d]/;
+export const UNSENDABLE_CHARACTER_PATTERN = /[^\x21-\x7e]/;
