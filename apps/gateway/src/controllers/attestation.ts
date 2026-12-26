@@ -9,12 +9,13 @@ export async function serveAttestation(request: Request, { attest }: GatewayDepe
   if (nonce && nonce.length > MAXIMUM_NONCE_LENGTH) {
     return respondWith(400, null, `Keep the nonce under ${MAXIMUM_NONCE_LENGTH} characters`);
   }
-  const document = await attest(nonce ? new TextEncoder().encode(nonce) : null);
-  if (!document) return respondWith(502, null, 'The enclave could not produce an attestation');
+  const attestation = await attest(nonce ? new TextEncoder().encode(nonce) : null);
+  if (!attestation) return respondWith(502, null, 'The enclave could not produce an attestation');
+  const { format, document } = attestation;
   const response = respondWith(
     200,
-    { format: 'aws-nitro-cbor', document: Buffer.from(document).toString('base64') },
-    'Attestation document issued by the Nitro hypervisor'
+    { format, document: Buffer.from(document).toString('base64') },
+    'Attestation document issued by the hardware the gateway runs on'
   );
   response.headers.set('access-control-allow-origin', '*');
   response.headers.set('cache-control', 'no-store');

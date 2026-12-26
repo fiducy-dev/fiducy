@@ -1,3 +1,5 @@
+import { NITRO_ATTESTATION_FORMAT } from '@fiducy/core/attestation';
+
 import { ATTESTATION_PATH } from './constants';
 
 import type { AttestationSource } from './types';
@@ -17,6 +19,7 @@ export function createEnclaverAttestation(
       body: JSON.stringify(body)
     });
     if (!response.ok) return null;
-    return new Uint8Array(await response.arrayBuffer());
+    const document = new Uint8Array(await response.arrayBuffer());
+    return { format: NITRO_ATTESTATION_FORMAT, document };
   };
 }

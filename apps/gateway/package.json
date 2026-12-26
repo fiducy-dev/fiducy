@@ -15,6 +15,7 @@
     "@fiducy/enclave-channel": "workspace:*",
     "@fiducy/enclave-service": "workspace:*",
     "@fiducy/fiducy-share": "workspace:*",
+    "@fiducy/google-cloud": "workspace:*",
     "@fiducy/providers": "workspace:*",
     "@fiducy/widget": "workspace:*",
     "@smithy/fetch-http-handler": "5.8.0"

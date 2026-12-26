@@ -16,6 +16,7 @@ export const MAXIMUM_USAGE_BATCH_SIZE = 1000;
 export const ATTESTATION_PATH = '/v1/attestation';
 export const MAXIMUM_NONCE_LENGTH = 512;
 export const GATEWAY_TOKEN_PURPOSE = 'gateway-token';
+export const DATABASE_URL_PURPOSE = 'database-url';
 export const APP_KEY_CHECK_PURPOSE = 'app-key-check';
 export const ENCLAVE_PLACEHOLDER_CREDENTIALS = {
   accessKeyId: 'enclave-placeholder',
@@ -38,6 +39,11 @@ export const KEY_UPLOAD_MAXIMUM_TRACKED_CLIENTS = 10000;
 export const SHARE_CACHE_TIME_TO_LIVE_MILLISECONDS = 300000;
 export const SHARE_CACHE_MAXIMUM_ENTRIES = 10000;
 export const POSTGRES_KEYS_TABLE = 'fiducy_sealed_records';
+export const POSTGRES_VAULT_RECORDS_TABLE = 'fiducy_vault_records';
+export const POSTGRES_VAULT_USER_ITEMS_TABLE = 'fiducy_vault_user_items';
+export const POSTGRES_BLOBS_TABLE = 'fiducy_blobs';
+export const POSTGRES_SPEND_TABLE = 'fiducy_spend_counters';
+export const POSTGRES_SWEEP_INTERVAL_MILLISECONDS = 60 * 60 * 1000;
 export const MOCK_PROVIDER_PATH_PREFIX = '/v1/';
 export const SPEND_COUNTER_PREFIX = 'spend:';
 export const SPEND_AMOUNT_ATTRIBUTE = 'spent';
@@ -73,6 +79,19 @@ export const ENCLAVE_CONFIG_FIELDS = [
   'region'
 ] as const;
 export const OPTIONAL_ENCLAVE_CONFIG_FIELDS = ['vaultTable', 'windowOrigin'] as const;
+export const GOOGLE_CLOUD_NAME = 'google';
+export const GOOGLE_CONFIG_METADATA_URL =
+  'http://169.254.169.254/computeMetadata/v1/instance/attributes/fiducy-enclave-config';
+export const GOOGLE_CONFIG_FIELDS = [
+  'bootKey',
+  'controlPlaneURL',
+  'databaseURLCiphertext',
+  'gatewayTokenCiphertext',
+  'identityProvider',
+  'publicHost',
+  'shareKey'
+] as const;
+export const OPTIONAL_GOOGLE_CONFIG_FIELDS = ['windowOrigin'] as const;
 export const NSM_DEVICE_PATH = '/dev/nsm';
 export const NSM_IOCTL_REQUEST = 0xc0200a00;
 export const NSM_RESPONSE_MAXIMUM_BYTES = 0x3000;

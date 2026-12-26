@@ -29,7 +29,9 @@ async function readWidgetPage(options: Partial<GatewayDependencies>) {
 
 describe('what the key widget says about where the key goes', () => {
   it('says the key is sealed in an enclave only when the gateway can attest', async () => {
-    const page = await readWidgetPage({ attest: async () => new Uint8Array([1]) });
+    const page = await readWidgetPage({
+      attest: async () => ({ format: 'aws-nitro-cbor', document: new Uint8Array([1]) })
+    });
     expect(page).toContain('Sealed in an enclave');
     expect(page).toContain('never sees your key. It is sealed');
   });

@@ -13,6 +13,7 @@ import { createGateway } from '../src/router';
 import { CHAT_APP } from './harness';
 
 import type { AttributeValue } from '@aws-sdk/client-dynamodb';
+import type { AttestationSource } from '../src/types';
 import type { DynamoSender, KmsOutput, KmsSender } from '../src/types';
 
 const KEY_ID = 'arn:aws:kms:us-east-1:111122223333:key/test';
@@ -159,7 +160,7 @@ describe('keeping sealed records in DynamoDB', () => {
 });
 
 describe('serving attestation documents', () => {
-  const createTestGateway = async (attest?: (nonce: Uint8Array | null) => Promise<Uint8Array>) =>
+  const createTestGateway = async (attest?: AttestationSource) =>
     createGateway({
       keyWrapper: createKmsKeyWrapper({ client: createFakeKms().client, keyID: KEY_ID }),
       keyStore: createMemoryKeyStore(),
@@ -170,9 +171,12 @@ describe('serving attestation documents', () => {
     });
 
   it('returns the document with the caller nonce', async () => {
-    const gateway = await createTestGateway(async (nonce) =>
-      new TextEncoder().encode(`doc:${new TextDecoder().decode(nonce ?? new Uint8Array())}`)
-    );
+    const gateway = await createTestGateway(async (nonce) => ({
+      format: 'aws-nitro-cbor',
+      document: new TextEncoder().encode(
+        `doc:${new TextDecoder().decode(nonce ?? new Uint8Array())}`
+      )
+    }));
     const response = await gateway(new Request('http://gateway/attestation?nonce=n123'));
     const body = (await response.json()) as { data: { document: string } };
     expect(response.status).toBe(200);
@@ -180,7 +184,10 @@ describe('serving attestation documents', () => {
   });
 
   it('lets any page read the document, so the widget can check it in the browser', async () => {
-    const gateway = await createTestGateway(async () => new Uint8Array([1]));
+    const gateway = await createTestGateway(async () => ({
+      format: 'aws-nitro-cbor',
+      document: new Uint8Array([1])
+    }));
     const response = await gateway(new Request('http://gateway/attestation?nonce=n123'));
     expect(response.headers.get('access-control-allow-origin')).toBe('*');
     expect(response.headers.get('cache-control')).toBe('no-store');

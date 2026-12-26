@@ -6,12 +6,15 @@ import type { UpdateItemCommandOutput } from '@aws-sdk/client-dynamodb';
 import type { DecryptCommand, EncryptCommand } from '@aws-sdk/client-kms';
 import type { GetParameterCommand, GetParameterCommandOutput } from '@aws-sdk/client-ssm';
 import type { Bytes, KeyWrapper, Result, SealedRecord } from '@fiducy/core';
+import type { AttestationDocument } from '@fiducy/core/attestation';
 import type { SealingKeyPair } from '@fiducy/enclave-channel';
-import type { SecretSource, VaultDependencies } from '@fiducy/fiducy-share';
+import type { SecretSource, ShareWrapper, VaultDependencies } from '@fiducy/fiducy-share';
+import type { GoogleKeyService } from '@fiducy/google-cloud';
 import type { ModelPrice, ProviderName, ProviderRegistry } from '@fiducy/providers';
 import type { TokenUsage, UsageOutcome } from '@fiducy/providers';
 
 import type { ENCLAVE_CONFIG_FIELDS, OPTIONAL_ENCLAVE_CONFIG_FIELDS } from './constants';
+import type { GOOGLE_CONFIG_FIELDS, OPTIONAL_GOOGLE_CONFIG_FIELDS } from './constants';
 
 export type RecordStorage = 'fiducy' | 'app';
 
@@ -66,7 +69,19 @@ export interface UsageLedger {
   countRequestsThisMonth: (keyID: string) => Promise<number>;
 }
 
-export type AttestationSource = (nonce: Uint8Array | null) => Promise<Uint8Array | null>;
+export type AttestationSource = (nonce: Uint8Array | null) => Promise<AttestationDocument | null>;
+
+export interface GoogleSettings {
+  keyService: GoogleKeyService;
+  keyName: string;
+}
+
+export type VaultStores = Pick<VaultDependencies, 'records' | 'userItems'>;
+
+export interface ThreeShareKeyService {
+  shareWrapper: ShareWrapper;
+  appKeySecrets: SecretSource;
+}
 
 export interface AttestationInput {
   publicKey?: Bytes;
@@ -208,6 +223,15 @@ export interface PostgresKeyStoreOptions {
   databaseURL: string;
 }
 
+export interface PostgresTableOptions extends PostgresKeyStoreOptions {
+  tableName: string;
+}
+
+export interface StoredItemRow {
+  value: string;
+  expires_at: Date | null;
+}
+
 export interface SealedRecordRow {
   key_id: string;
   app_id: string;
@@ -253,6 +277,9 @@ export type EnclaveConfigField = (typeof ENCLAVE_CONFIG_FIELDS)[number];
 
 export type EnclaveConfig = Record<EnclaveConfigField, string> &
   Partial<Record<(typeof OPTIONAL_ENCLAVE_CONFIG_FIELDS)[number], string>>;
+
+export type GoogleConfig = Record<(typeof GOOGLE_CONFIG_FIELDS)[number], string> &
+  Partial<Record<(typeof OPTIONAL_GOOGLE_CONFIG_FIELDS)[number], string>>;
 
 export interface EnclaveConfigMeasurement {
   digest: Bytes;

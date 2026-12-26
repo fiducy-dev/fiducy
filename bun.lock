@@ -104,6 +104,7 @@
         "@fiducy/enclave-channel": "workspace:*",
         "@fiducy/enclave-service": "workspace:*",
         "@fiducy/fiducy-share": "workspace:*",
+        "@fiducy/google-cloud": "workspace:*",
         "@fiducy/providers": "workspace:*",
         "@fiducy/widget": "workspace:*",
         "@smithy/fetch-http-handler": "5.8.0",
@@ -361,6 +362,14 @@
       },
       "devDependencies": {
         "dynalite": "4.0.0",
+      },
+    },
+    "packages/google-cloud": {
+      "name": "@fiducy/google-cloud",
+      "version": "0.0.0",
+      "dependencies": {
+        "@fiducy/core": "workspace:*",
+        "@fiducy/fiducy-share": "workspace:*",
       },
     },
     "packages/providers": {
@@ -868,6 +877,8 @@
     "@fiducy/fiducy-share": ["@fiducy/fiducy-share@workspace:packages/fiducy-share"],
 
     "@fiducy/gateway": ["@fiducy/gateway@workspace:apps/gateway"],
+
+    "@fiducy/google-cloud": ["@fiducy/google-cloud@workspace:packages/google-cloud"],
 
     "@fiducy/providers": ["@fiducy/providers@workspace:packages/providers"],
 

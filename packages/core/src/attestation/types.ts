@@ -80,6 +80,21 @@ export interface NitroAttestationPayload {
   publicKey: Bytes | null;
 }
 
+export type AttestationFormat = 'aws-nitro-cbor' | 'google-confidential-space-pki';
+
+export interface AttestationDocument {
+  format: AttestationFormat;
+  document: Bytes;
+}
+
+export interface ConfidentialSpaceToken {
+  algorithm: unknown;
+  certificateChain: Bytes[];
+  claims: Record<string, unknown>;
+  signedBytes: Bytes;
+  signature: Bytes;
+}
+
 export interface VerifyAttestationInput {
   document: Bytes;
   nonce: Bytes;
@@ -112,6 +127,7 @@ export type AttestationError =
   | 'invalid_signature'
   | 'nonce_mismatch'
   | 'debug_mode_enclave'
+  | 'unprotected_machine'
   | 'unexpected_pcr0'
   | 'unexpected_pcr16';
 

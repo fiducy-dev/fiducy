@@ -12,3 +12,9 @@ export interface TestDocumentOptions {
   algorithm?: number;
   payload?: Map<string, CBORValue>;
 }
+
+export interface TestTokenOptions {
+  claims: Record<string, unknown>;
+  algorithm?: string;
+  certificates?: string[];
+}

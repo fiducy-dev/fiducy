@@ -5,17 +5,21 @@ import { createAttestedKMSClient, createCachingShareWrapper } from '@fiducy/fidu
 import { createDynamoItemStore, createKMSSecretSource } from '@fiducy/fiducy-share';
 import { createKMSShareWrapper, createLocalSecretSource } from '@fiducy/fiducy-share';
 import { createLocalShareWrapper, createMemoryItemStore } from '@fiducy/fiducy-share';
-import type { SecretSource, ShareWrapper } from '@fiducy/fiducy-share';
 
 import { isControlPlaneCall } from './authentication';
-import { APP_KEY_CHECK_PURPOSE } from './constants';
+import { APP_KEY_CHECK_PURPOSE, POSTGRES_VAULT_RECORDS_TABLE } from './constants';
+import { POSTGRES_VAULT_USER_ITEMS_TABLE } from './constants';
 import { createDynamoClient } from './dynamoKeyStore';
+import { createGoogleThreeShareKeyService } from './googleCloud';
 import { readInstanceRoleCredentials } from './instanceMetadata';
 import { readMasterKey } from './masterKey';
 import { requestAttestation } from './nsm';
+import { readDatabaseURL } from './postgresDatabase';
+import { createPostgresItemStore } from './postgresItemStore';
 
 import type { ProviderName } from '@fiducy/providers';
-import type { RegisteredApp, ThreeShareHandler, ThreeShareOptions } from './types';
+import type { GoogleSettings, RegisteredApp, ThreeShareHandler } from './types';
+import type { ThreeShareKeyService, ThreeShareOptions, VaultStores } from './types';
 
 export function createThreeShareHandler({
   vault,
@@ -50,16 +54,28 @@ export function createThreeShareHandler({
 }
 
 export async function createVaultFromEnvironment(
-  windowOrigin: string
+  windowOrigin: string,
+  google: GoogleSettings | null
 ): Promise<Pick<ThreeShareOptions, 'vault' | 'appKeySecrets'>> {
-  const keyService = await selectKeyService();
+  const keyService = google ? createGoogleThreeShareKeyService(google) : await selectKeyService();
   const { appKeySecrets } = keyService;
   const shareWrapper = createCachingShareWrapper(keyService.shareWrapper);
+  return { vault: { ...selectVaultStores(), shareWrapper, windowOrigin }, appKeySecrets };
+}
+
+function selectVaultStores(): VaultStores {
   const recordsTable = process.env.FIDUCY_KEYS_TABLE;
   const vaultTable = process.env.FIDUCY_VAULT_TABLE;
+  const databaseURL = readDatabaseURL();
+  if (!recordsTable && !vaultTable && databaseURL) {
+    const openStore = (tableName: string) => createPostgresItemStore({ databaseURL, tableName });
+    return {
+      records: openStore(POSTGRES_VAULT_RECORDS_TABLE),
+      userItems: openStore(POSTGRES_VAULT_USER_ITEMS_TABLE)
+    };
+  }
   if (!recordsTable && !vaultTable) {
-    const [records, userItems] = [createMemoryItemStore(), createMemoryItemStore()];
-    return { vault: { records, userItems, shareWrapper, windowOrigin }, appKeySecrets };
+    return { records: createMemoryItemStore(), userItems: createMemoryItemStore() };
   }
   if (!recordsTable || !vaultTable || recordsTable === vaultTable) {
     throw new Error(
@@ -67,15 +83,13 @@ export async function createVaultFromEnvironment(
     );
   }
   const client = createDynamoClient(readRegion());
-  const records = createDynamoItemStore(client, recordsTable);
-  const userItems = createDynamoItemStore(client, vaultTable);
-  return { vault: { records, userItems, shareWrapper, windowOrigin }, appKeySecrets };
+  return {
+    records: createDynamoItemStore(client, recordsTable),
+    userItems: createDynamoItemStore(client, vaultTable)
+  };
 }
 
-async function selectKeyService(): Promise<{
-  shareWrapper: ShareWrapper;
-  appKeySecrets: SecretSource;
-}> {
+async function selectKeyService(): Promise<ThreeShareKeyService> {
   const keyID = process.env.FIDUCY_KMS_KEY_ID;
   if (!keyID) {
     const masterKey = readMasterKey();

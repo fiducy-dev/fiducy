@@ -13,11 +13,16 @@ import { KEY_UPLOAD_REFILL_PER_SECOND } from './constants';
 import { createDynamoBlobStore } from './dynamoBlobStore';
 import { createDynamoClient, createDynamoKeyStore } from './dynamoKeyStore';
 import { createDynamoSpendCounter } from './dynamoSpendCounter';
+import { createConfidentialSpaceAttestation, createGoogleKeyWrapper } from './googleCloud';
+import { readGoogleSettings } from './googleCloud';
 import { createKmsClient, createKmsKeyWrapper, decryptBootSecret } from './kmsKeyWrapper';
 import { readMasterKey } from './masterKey';
 import { createMemoryAppDirectory, createMemoryBlobStore } from './memoryStores';
 import { createMemoryKeyStore, createMemoryUsageLedger } from './memoryStores';
+import { createPostgresBlobStore } from './postgresBlobStore';
+import { readDatabaseURL } from './postgresDatabase';
 import { createPostgresKeyStore } from './postgresKeyStore';
+import { createPostgresSpendCounter } from './postgresSpendCounter';
 import { createRemoteAppDirectory } from './remoteAppDirectory';
 import { createRemoteKeyEvents } from './remoteKeyEvents';
 import { createRemoteUsageLedger } from './remoteUsageLedger';
@@ -27,10 +32,10 @@ import { createThreeShareHandler, createVaultFromEnvironment } from './threeShar
 import { startTlsFront } from './tlsFront';
 import { createTokenBucketRateLimiter } from './tokenBucketRateLimiter';
 
-import type { KeyWrapper } from '@fiducy/core';
+import type { Bytes, KeyWrapper } from '@fiducy/core';
 import type { AppRegistration, ControlPlaneConnection, GatewayRuntime } from './types';
 import type { BlobStore, KeyStore, KmsSettings, SpendCounter } from './types';
-import type { RequestHandler } from './types';
+import type { AttestationSource, GoogleSettings, RequestHandler } from './types';
 
 function readKmsSettings(): KmsSettings | null {
   const keyID = process.env.FIDUCY_KMS_KEY_ID;
@@ -63,7 +68,7 @@ async function readControlPlaneConnection(
 
 function selectKeyStore(): KeyStore {
   const tableName = process.env.FIDUCY_KEYS_TABLE;
-  const databaseURL = process.env.DATABASE_URL ?? process.env.POSTGRES_URL;
+  const databaseURL = readDatabaseURL();
   if (tableName) {
     const client = createDynamoClient(process.env.AWS_REGION ?? 'us-east-1');
     return createDynamoKeyStore({ client, tableName });
@@ -74,6 +79,8 @@ function selectKeyStore(): KeyStore {
 
 function selectBlobStore(): BlobStore {
   const tableName = process.env.FIDUCY_KEYS_TABLE;
+  const databaseURL = readDatabaseURL();
+  if (!tableName && databaseURL) return createPostgresBlobStore({ databaseURL });
   if (!tableName) return createMemoryBlobStore();
   const client = createDynamoClient(process.env.AWS_REGION ?? 'us-east-1');
   return createDynamoBlobStore({ client, tableName });
@@ -81,18 +88,26 @@ function selectBlobStore(): BlobStore {
 
 function selectSpendCounter(): SpendCounter {
   const tableName = process.env.FIDUCY_KEYS_TABLE;
+  const databaseURL = readDatabaseURL();
+  if (!tableName && databaseURL) return createPostgresSpendCounter({ databaseURL });
   if (!tableName) return createMemorySpendCounter();
   const client = createDynamoClient(process.env.AWS_REGION ?? 'us-east-1');
   return createDynamoSpendCounter({ client, tableName });
 }
 
-function selectKeyWrapper(kms: KmsSettings | null): KeyWrapper {
-  if (!kms) return createLocalKeyWrapper(readMasterKey());
+function selectKeyWrapper(kms: KmsSettings | null, google: GoogleSettings | null): KeyWrapper {
+  if (!kms && !google) return createLocalKeyWrapper(readMasterKey());
   return createCachingKeyWrapper({
-    keyWrapper: createKmsKeyWrapper(kms),
+    keyWrapper: google ? createGoogleKeyWrapper(google) : createKmsKeyWrapper(kms as KmsSettings),
     timeToLiveMilliseconds: SHARE_CACHE_TIME_TO_LIVE_MILLISECONDS,
     maximumEntries: SHARE_CACHE_MAXIMUM_ENTRIES
   });
+}
+
+function selectAttestation(isGoogle: boolean, userData?: Bytes): AttestationSource | undefined {
+  if (isGoogle) return createConfidentialSpaceAttestation(userData);
+  const enclaveAPIURL = process.env.FIDUCY_ENCLAVE_API_URL;
+  return enclaveAPIURL ? createEnclaverAttestation(enclaveAPIURL, userData) : undefined;
 }
 
 function readMockProviderURL(): string | null {
@@ -112,14 +127,15 @@ function withMockProvider(gateway: RequestHandler, mockProviderURL: string | nul
 }
 
 export async function createGatewayFromEnvironment(): Promise<GatewayRuntime> {
+  const google = readGoogleSettings();
   const kms = readKmsSettings();
+  if (kms && google) throw new Error('Set the key service of one cloud, not of two');
   const connection = await readControlPlaneConnection(kms);
-  const enclaveAPIURL = process.env.FIDUCY_ENCLAVE_API_URL;
   const mockProviderURL = readMockProviderURL();
   const usageLedger = connection
     ? createRemoteUsageLedger({ ...connection, flushIntervalMilliseconds: 5000 })
     : null;
-  const keyWrapper = selectKeyWrapper(kms);
+  const keyWrapper = selectKeyWrapper(kms, google);
   const appDirectory = connection
     ? createRemoteAppDirectory({ ...connection, refreshIntervalMilliseconds: 30000 })
     : await createMemoryAppDirectory(readAppRegistrations());
@@ -134,7 +150,7 @@ export async function createGatewayFromEnvironment(): Promise<GatewayRuntime> {
     : undefined;
   const answerThreeShareRequest = windowOrigin
     ? createThreeShareHandler({
-        ...(await createVaultFromEnvironment(windowOrigin)),
+        ...(await createVaultFromEnvironment(windowOrigin, google)),
         controlPlaneToken: connection?.gatewayToken,
         enclaveKeyPair,
         appDirectory,
@@ -151,7 +167,7 @@ export async function createGatewayFromEnvironment(): Promise<GatewayRuntime> {
     appDirectory,
     usageLedger: ledger,
     providerRegistry,
-    attest: enclaveAPIURL ? createEnclaverAttestation(enclaveAPIURL, attestedData) : undefined,
+    attest: selectAttestation(google !== null, attestedData),
     mockProviders: mockProviderURL !== null,
     controlPlaneToken: connection?.gatewayToken,
     rateLimiter: createTokenBucketRateLimiter({
@@ -164,7 +180,7 @@ export async function createGatewayFromEnvironment(): Promise<GatewayRuntime> {
     handleRequest: withMockProvider(gateway, mockProviderURL),
     usageLedger,
     keyWrapper,
-    keyWrapperName: kms ? 'KMS' : 'a local master key'
+    keyWrapperName: kms || google ? 'KMS' : 'a local master key'
   };
 }
 

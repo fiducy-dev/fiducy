@@ -16,7 +16,7 @@ afterEach(() => {
 describe('readMasterKey', () => {
   it('reads the key outside an enclave', () => {
     process.env.FIDUCY_MASTER_KEY = ENCODED_KEY;
-    const key = readMasterKey(join(tmpdir(), 'no-nsm-device-here'));
+    const key = readMasterKey([join(tmpdir(), 'no-nsm-device-here')]);
     expect(key.length).toBe(32);
   });
 
@@ -24,6 +24,6 @@ describe('readMasterKey', () => {
     process.env.FIDUCY_MASTER_KEY = ENCODED_KEY;
     const devicePath = join(mkdtempSync(join(tmpdir(), 'nsm-')), 'nsm');
     writeFileSync(devicePath, '');
-    expect(() => readMasterKey(devicePath)).toThrow('local development only');
+    expect(() => readMasterKey([devicePath])).toThrow('local development only');
   });
 });

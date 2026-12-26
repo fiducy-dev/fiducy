@@ -1,6 +1,5 @@
-import { SQL } from 'bun';
-
 import { POSTGRES_KEYS_TABLE } from './constants';
+import { createPostgresTable } from './postgresDatabase';
 
 import type { SealedRecord } from '@fiducy/core';
 import type { KeyStore, PostgresKeyStoreOptions, SealedRecordRow } from './types';
@@ -16,8 +15,9 @@ function fromRow(row: SealedRecordRow | undefined): SealedRecord | null {
   };
 }
 
-function createTable(database: SQL): Promise<unknown> {
-  return database.unsafe(
+export function createPostgresKeyStore({ databaseURL }: PostgresKeyStoreOptions): KeyStore {
+  const openTable = createPostgresTable(
+    databaseURL,
     `create table if not exists ${POSTGRES_KEYS_TABLE} (
       key_id text primary key,
       app_id text not null,
@@ -27,33 +27,21 @@ function createTable(database: SQL): Promise<unknown> {
       created_at timestamptz not null default now()
     )`
   );
-}
-
-export function createPostgresKeyStore({ databaseURL }: PostgresKeyStoreOptions): KeyStore {
-  const database = new SQL({ url: databaseURL, prepare: false });
-  let pendingTable: Promise<unknown> | null = null;
-  const ready = () => {
-    pendingTable ??= createTable(database).catch((error) => {
-      pendingTable = null;
-      throw error;
-    });
-    return pendingTable;
-  };
   return {
     saveRecord: async (record) => {
-      await ready();
+      const database = await openTable();
       await database`insert into ${database(POSTGRES_KEYS_TABLE)}
         (key_id, app_id, ciphertext, iv, wrapped_share_b)
         values (${record.keyID}, ${record.appID}, ${record.ciphertext}, ${record.iv}, ${record.wrappedShareB})`;
     },
     findRecord: async (keyID) => {
-      await ready();
+      const database = await openTable();
       const rows: SealedRecordRow[] = await database`select * from ${database(POSTGRES_KEYS_TABLE)}
         where key_id = ${keyID}`;
       return fromRow(rows[0]);
     },
     deleteRecord: async (keyID) => {
-      await ready();
+      const database = await openTable();
       const rows = await database`delete from ${database(POSTGRES_KEYS_TABLE)}
         where key_id = ${keyID} returning key_id`;
       return rows.length > 0;

@@ -1,7 +1,9 @@
+import { GOOGLE_CLOUD_NAME } from './constants';
 import { loadEnclaveConfig } from './enclaveConfig';
 import { createGatewayFromEnvironment, startTlsFrontFromEnvironment } from './environment';
+import { loadGoogleConfig } from './googleConfig';
 
-await loadEnclaveConfig();
+await (process.env.FIDUCY_CLOUD === GOOGLE_CLOUD_NAME ? loadGoogleConfig() : loadEnclaveConfig());
 
 const { handleRequest, keyWrapperName, keyWrapper } = await createGatewayFromEnvironment();
 

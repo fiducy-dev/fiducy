@@ -1,0 +1,18 @@
+{
+  "name": "@fiducy/google-cloud",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The key service and enclave attestation of a gateway that runs in Google Cloud",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "bun": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@fiducy/core": "workspace:*",
+    "@fiducy/fiducy-share": "workspace:*"
+  }
+}
