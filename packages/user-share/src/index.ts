@@ -19,4 +19,9 @@ export {
   derivePrfKey
 } from './wrap';
 
-export { encodeBase64URL, decodeBase64URL, encodeWrappedSecret, decodeWrappedSecret } from './encoding';
+export {
+  encodeBase64URL,
+  decodeBase64URL,
+  encodeWrappedSecret,
+  decodeWrappedSecret
+} from './encoding';
