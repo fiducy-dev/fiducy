@@ -4,7 +4,7 @@
 # Store parameter below and measured into PCR16, which the KMS key policy also checks.
 FROM caddy:2.10.2 AS caddy
 
-FROM oven/bun:1.4.2-slim
+FROM oven/bun:1.4.5-slim
 
 ENV FIDUCY_ENCLAVE_CONFIG_PARAMETER=/fiducy/enclave-config \
     FIDUCY_ENCLAVE_API_URL=http://127.0.0.1:9000 \

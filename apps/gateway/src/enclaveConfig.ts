@@ -3,7 +3,8 @@ import { createHash } from 'node:crypto';
 import { GetParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { FetchHttpHandler } from '@smithy/fetch-http-handler';
 
-import { ENCLAVE_CONFIG_FIELDS, ENCLAVE_CONFIG_PCR_INDEX, PCR_LENGTH_BYTES } from './constants';
+import { ENCLAVE_CONFIG_FIELDS, ENCLAVE_CONFIG_PCR_INDEX } from './constants';
+import { OPTIONAL_ENCLAVE_CONFIG_FIELDS, PCR_LENGTH_BYTES } from './constants';
 import { readInstanceRegion, readInstanceRoleCredentials } from './instanceMetadata';
 import { extendAndLockPCR } from './nsm';
 
@@ -20,10 +21,11 @@ export function parseEnclaveConfig(raw: string): EnclaveConfig {
   if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed))
     throw new Error('The enclave config must be a JSON object');
   const entries = Object.entries(parsed);
-  const expected = new Set<string>(ENCLAVE_CONFIG_FIELDS);
+  const expected = new Set<string>([...ENCLAVE_CONFIG_FIELDS, ...OPTIONAL_ENCLAVE_CONFIG_FIELDS]);
   const unknownField = entries.find(([field]) => !expected.has(field));
   if (unknownField) throw new Error(`The enclave config has an unknown field ${unknownField[0]}`);
-  const missingField = ENCLAVE_CONFIG_FIELDS.find((field) => {
+  const required = new Set<string>([...ENCLAVE_CONFIG_FIELDS, ...entries.map(([field]) => field)]);
+  const missingField = [...required].find((field) => {
     const value = (parsed as Record<string, unknown>)[field];
     return typeof value !== 'string' || value.length === 0;
   });
@@ -50,6 +52,8 @@ function applyEnclaveConfig(config: EnclaveConfig): void {
   process.env.FIDUCY_CONTROL_PLANE_URL = config.controlPlaneURL;
   process.env.FIDUCY_GATEWAY_TOKEN_CIPHERTEXT = config.gatewayTokenCiphertext;
   process.env.FIDUCY_PUBLIC_HOST = config.publicHost;
+  if (config.vaultTable) process.env.FIDUCY_VAULT_TABLE = config.vaultTable;
+  if (config.windowOrigin) process.env.FIDUCY_WINDOW_ORIGIN = config.windowOrigin;
 }
 
 async function createParameterClient(): Promise<ParameterSender> {

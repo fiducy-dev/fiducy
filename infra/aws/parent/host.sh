@@ -12,6 +12,7 @@
 #               FIDUCY_PINNED_PCR0 and FIDUCY_PINNED_PCR16 (pin)
 # Optional env: FIDUCY_GATEWAY_HOST, a domain whose A record points at the Elastic IP
 #               (default gw.<dashed-ip>.sslip.io). It is part of the config, so it changes PCR16.
+#               FIDUCY_WINDOW_ORIGIN and FIDUCY_VAULT_TABLE turn three-share keys on. Also config.
 # The dashboard and the demo run elsewhere, so the host only runs the gateway enclave. TLS ends
 # inside the enclave, so the parent never holds a certificate key or sees plaintext traffic.
 set -euo pipefail
@@ -23,7 +24,7 @@ BUILD_INFO_FILE="$STATE_DIR/build-info.json"
 PINNED_IMAGE_FILE="$STATE_DIR/pinned-image"
 ENCLAVE_CONFIG_FILE="$STATE_DIR/enclave-config.json"
 ENCLAVE_CONFIG_PARAMETER=/fiducy/enclave-config
-BUN_VERSION=1.4.2
+BUN_VERSION=1.4.5
 ENCLAVER_VERSION=0.6.1
 ENCLAVER_SHA256=aac505a98438e399e042d0be9dc1bc8bff4b02beee3eb149e5301af6a289730f
 ENCLAVE_CPU_COUNT=1
@@ -127,7 +128,8 @@ write_enclave_config() {
   printf '%s' "$(jq -cnS --arg controlPlaneURL "$CONTROL_PLANE_URL" \
     --arg gatewayTokenCiphertext "$token_ciphertext" --arg keysTable "$FIDUCY_KEYS_TABLE" \
     --arg kmsKeyID "$FIDUCY_KMS_KEY_ID" --arg publicHost "$GATEWAY_HOST" --arg region "$AWS_REGION" \
-    '$ARGS.named')" > "$ENCLAVE_CONFIG_FILE"
+    --arg vaultTable "${FIDUCY_VAULT_TABLE:-}" --arg windowOrigin "${FIDUCY_WINDOW_ORIGIN:-}" \
+    '$ARGS.named | if .windowOrigin == "" then del(.windowOrigin, .vaultTable) else . end')" > "$ENCLAVE_CONFIG_FILE"
 }
 
 record_build() {

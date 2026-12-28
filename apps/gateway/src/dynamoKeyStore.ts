@@ -21,7 +21,7 @@ function fromItem(item: Record<string, AttributeValue> | undefined): SealedRecor
   return Object.fromEntries(entries) as SealedRecord;
 }
 
-export function createDynamoClient(region: string, endpoint?: string): DynamoSender {
+export function createDynamoClient(region: string, endpoint?: string): DynamoDBClient {
   return new DynamoDBClient({
     region,
     endpoint,

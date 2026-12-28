@@ -16,6 +16,7 @@ export const MAXIMUM_USAGE_BATCH_SIZE = 1000;
 export const ATTESTATION_PATH = '/v1/attestation';
 export const MAXIMUM_NONCE_LENGTH = 512;
 export const GATEWAY_TOKEN_PURPOSE = 'gateway-token';
+export const APP_KEY_CHECK_PURPOSE = 'app-key-check';
 export const ENCLAVE_PLACEHOLDER_CREDENTIALS = {
   accessKeyId: 'enclave-placeholder',
   secretAccessKey: 'enclave-placeholder'
@@ -71,6 +72,7 @@ export const ENCLAVE_CONFIG_FIELDS = [
   'publicHost',
   'region'
 ] as const;
+export const OPTIONAL_ENCLAVE_CONFIG_FIELDS = ['vaultTable', 'windowOrigin'] as const;
 export const NSM_DEVICE_PATH = '/dev/nsm';
 export const NSM_IOCTL_REQUEST = 0xc0200a00;
 export const NSM_RESPONSE_MAXIMUM_BYTES = 0x3000;

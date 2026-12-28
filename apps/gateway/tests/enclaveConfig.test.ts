@@ -5,7 +5,7 @@ import { GetParameterCommand } from '@aws-sdk/client-ssm';
 import { encodeCBOR } from '@fiducy/core/attestation';
 
 import { fetchEnclaveConfig, measureEnclaveConfig, parseEnclaveConfig } from '../src/enclaveConfig';
-import { createSecureModuleRequest } from '../src/nsm';
+import { createSecureModuleRequest, readAttestationDocument } from '../src/nsm';
 
 import type { ParameterSender } from '../src/types';
 
@@ -25,6 +25,14 @@ function toHex(bytes: Uint8Array): string {
 describe('enclave config', () => {
   it('accepts a complete config', () => {
     expect(parseEnclaveConfig(JSON.stringify(CONFIG))).toEqual(CONFIG);
+  });
+
+  it('accepts the settings for three shares, and refuses them empty', () => {
+    const config = { ...CONFIG, vaultTable: 'vault', windowOrigin: 'https://vault.example.com' };
+    expect(parseEnclaveConfig(JSON.stringify(config))).toEqual(config);
+    expect(() => parseEnclaveConfig(JSON.stringify({ ...config, vaultTable: '' }))).toThrow(
+      'needs vaultTable'
+    );
   });
 
   it('refuses missing, empty and unknown fields', () => {
@@ -74,5 +82,15 @@ describe('secure module requests', () => {
       'a169457874656e64504352a265696e6465781064646174615830'
     );
     expect(encoded.slice(26)).toEqual(data);
+  });
+});
+
+describe('asking the secure module for an attestation', () => {
+  it('reads the document and refuses an error', () => {
+    const document = new Uint8Array([1, 2, 3]);
+    const response = createSecureModuleRequest('Attestation', [['document', document]]);
+    expect(readAttestationDocument(encodeCBOR(response))).toEqual(document);
+    const refused = encodeCBOR(new Map([['Error', 'InvalidArgument']]));
+    expect(() => readAttestationDocument(refused)).toThrow('no attestation');
   });
 });

@@ -1,0 +1,25 @@
+{
+  "name": "@fiducy/enclave-service",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The enclave's side of a Fiducy key: connecting it, issuing tickets and making calls",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "bun": "./src/index.ts"
+    }
+  },
+  "dependencies": {
+    "@fiducy/app-share": "workspace:*",
+    "@fiducy/core": "workspace:*",
+    "@fiducy/enclave-channel": "workspace:*",
+    "@fiducy/fiducy-share": "workspace:*",
+    "@fiducy/providers": "workspace:*"
+  },
+  "devDependencies": {
+    "@fiducy/testing": "workspace:*",
+    "playwright": "1.56.1"
+  }
+}

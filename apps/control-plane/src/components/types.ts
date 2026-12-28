@@ -3,6 +3,7 @@ import type {
   AppSettings,
   AppView,
   CreatedApp,
+  KeyFingerprint,
   ProviderUsage,
   UsageDay,
   UsageSummary
@@ -59,6 +60,10 @@ export interface DangerZoneProps {
 
 export interface AppProps {
   app: AppView;
+}
+
+export interface FingerprintProps extends KeyFingerprint {
+  label: string;
 }
 
 export interface PanelProps {

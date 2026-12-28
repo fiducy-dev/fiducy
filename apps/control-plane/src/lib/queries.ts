@@ -11,13 +11,14 @@ import type {
   UsageSeries,
   UsageSummary
 } from './types';
-import type { RevokedKeys } from './types';
+import type { AppServerKey, RevokedKeys } from './types';
 
 export const queryKeys = {
   apps: ['apps'] as const,
   app: (appID: string) => ['apps', appID] as const,
   usage: (appID: string) => ['apps', appID, 'usage'] as const,
   keys: (appID: string) => ['apps', appID, 'keys'] as const,
+  appKey: (appID: string) => ['apps', appID, 'app-key'] as const,
   usageSeries: (appID: string, days: number) => ['apps', appID, 'usage', 'series', days] as const,
   config: ['config'] as const,
   gatewayStatus: ['gateway-status'] as const
@@ -144,6 +145,25 @@ export function useRevokeKey(appID: string) {
         method: 'DELETE'
       }),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: queryKeys.keys(appID) })
+  });
+}
+
+export function useAppServerKey(appID: string) {
+  return useQuery({
+    queryKey: queryKeys.appKey(appID),
+    queryFn: () => requestControlPlane<AppServerKey | null>(`/api/apps/${appID}/app-key`)
+  });
+}
+
+export function useApproveAppKey(appID: string) {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (fingerprint: string) =>
+      requestControlPlane<null>(`/api/apps/${appID}/app-key`, {
+        method: 'POST',
+        body: JSON.stringify({ fingerprint })
+      }),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: queryKeys.appKey(appID) })
   });
 }
 

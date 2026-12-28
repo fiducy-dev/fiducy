@@ -49,7 +49,9 @@ check_config() {
     return 1
   }
   echo "$config" | jq -e --arg key "$KEY_ARN" --arg table "$KEYS_TABLE" --arg region "$AWS_REGION" \
-    '.kmsKeyID == $key and .keysTable == $table and .region == $region' >/dev/null || {
+    --arg vault "$VAULT_TABLE" \
+    '.kmsKeyID == $key and .keysTable == $table and .region == $region and
+      (.vaultTable // $vault) == $vault' >/dev/null || {
     fail "The config names a KMS key, table or region that is not this stack's. Refusing."
     return 1
   }

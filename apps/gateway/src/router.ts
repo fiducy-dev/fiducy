@@ -13,6 +13,8 @@ import type { ProviderName } from '@fiducy/providers';
 import type { GatewayDependencies, RequestHandler, ResolvedGatewayDependencies } from './types';
 
 async function routeRequest(request: Request, dependencies: ResolvedGatewayDependencies) {
+  const threeShareResponse = await dependencies.answerThreeShareRequest?.(request);
+  if (threeShareResponse) return threeShareResponse;
   const { pathname, search } = new URL(request.url);
   if (request.method === 'GET' && pathname === '/health')
     return respondWith(200, { status: 'ok' }, 'Gateway is up');

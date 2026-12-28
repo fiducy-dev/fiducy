@@ -30,6 +30,7 @@ jobs:
       FIDUCY_CONTROL_PLANE_URL: ${{ vars.FIDUCY_CONTROL_PLANE_URL }}
       FIDUCY_DEMO_URL: ${{ vars.FIDUCY_DEMO_URL }}
       FIDUCY_GATEWAY_HOST: ${{ vars.FIDUCY_GATEWAY_HOST }}
+      FIDUCY_WINDOW_ORIGIN: ${{ vars.FIDUCY_WINDOW_ORIGIN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Check configuration

@@ -179,6 +179,18 @@ export interface GatewayConnection {
 export interface GatewayClient {
   deleteRecord: (appID: string, keyID: string) => Promise<ControlResult<null>>;
   refreshApps: () => Promise<boolean>;
+  readAppKey: (appID: string) => Promise<ControlResult<AppServerKey | null>>;
+  approveAppKey: (appID: string, fingerprint: string) => Promise<ControlResult<null>>;
+}
+
+export interface KeyFingerprint {
+  fingerprint: string;
+  savedAt: number;
+}
+
+export interface AppServerKey {
+  approved: KeyFingerprint | null;
+  pending: KeyFingerprint | null;
 }
 
 export interface RevokedKeys {

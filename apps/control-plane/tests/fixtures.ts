@@ -27,6 +27,8 @@ export function createFakeGateway(isReachable = true) {
   const deletedRecords: Array<{ appID: string; keyID: string }> = [];
   const refreshes: number[] = [];
   const client: GatewayClient = {
+    readAppKey: async () => succeed(null),
+    approveAppKey: async () => succeed(null),
     refreshApps: async () => {
       refreshes.push(Date.now());
       return isReachable;
