@@ -90,9 +90,14 @@ export type TicketFailure = 'ticket-invalid' | 'ticket-expired' | 'key-service-u
 
 export type Side = 'user' | 'app';
 
+export interface MessageLimits {
+  maximumBytes: number;
+  sender: string;
+}
+
 export type MessageReader = (
   request: Request,
-  maximumBytes: number,
+  limits: MessageLimits,
   answer: (message: Result<Bytes, FailureCode>) => Promise<Response | null>
 ) => Promise<Response | null>;
 

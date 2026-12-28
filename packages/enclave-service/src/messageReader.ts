@@ -2,25 +2,36 @@ import { fail, succeed } from '@fiducy/core';
 
 import type { MessageReader } from './types.ts';
 
-export function createMessageReader(maximumTotalBytes: number): MessageReader {
-  let totalBytes = 0;
+export function createMessageReader(freeBytes: number, maximumSenderBytes: number): MessageReader {
+  const bytesBySender = new Map<string, number>();
 
-  return async (request, maximumBytes, answer) => {
+  const count = (sender: string, bytes: number) => {
+    const total = (bytesBySender.get(sender) ?? 0) + bytes;
+    if (total > 0) bytesBySender.set(sender, total);
+    else bytesBySender.delete(sender);
+    return total;
+  };
+
+  return async (request, { maximumBytes, sender }, answer) => {
     const declaredBytes = Number(request.headers.get('content-length') ?? 0);
     if (!(declaredBytes <= maximumBytes)) return answer(fail('message-too-large'));
     const chunks: Uint8Array[] = [];
     let length = 0;
+    let countedBytes = 0;
     try {
       for await (const chunk of request.body ?? []) {
         length += chunk.length;
-        totalBytes += chunk.length;
         if (length > maximumBytes) return await answer(fail('message-too-large'));
-        if (totalBytes > maximumTotalBytes) return await answer(fail('gateway-busy'));
+        const newBytes = Math.max(0, length - freeBytes) - countedBytes;
+        countedBytes += newBytes;
+        if (newBytes > 0 && count(sender, newBytes) > maximumSenderBytes) {
+          return await answer(fail('gateway-busy'));
+        }
         chunks.push(chunk);
       }
       return await answer(succeed(joinChunks(chunks.splice(0), length)));
     } finally {
-      totalBytes -= length;
+      if (countedBytes > 0) count(sender, -countedBytes);
     }
   };
 }

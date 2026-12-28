@@ -21,7 +21,7 @@ import { answerWindowRoute } from './windowRoutes.ts';
 const MATCH_MILLISECONDS = 30_000;
 const MAXIMUM_MESSAGE_BYTES = 64 * 1024;
 const MAXIMUM_HALF_BYTES = 8 * 1024 * 1024;
-const MAXIMUM_TOTAL_BYTES = 96 * 1024 * 1024;
+const MAXIMUM_SENDER_BYTES = 32 * 1024 * 1024;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{22,64}$/;
 const TICKET_ID_ROUTE_PATTERN = /^\/tickets\/([A-Za-z0-9_-]{22})$/;
 const APP_ID_ROUTE_PATTERN = /^\/apps\/([A-Za-z0-9_-]{1,64})\/key$/;
@@ -38,7 +38,7 @@ export function createEnclaveService(
     (requestID, halves) => answerCall(dependencies, requestID, halves),
     dependencies.matchMilliseconds ?? MATCH_MILLISECONDS
   );
-  const readMessage = createMessageReader(MAXIMUM_TOTAL_BYTES);
+  const readMessage = createMessageReader(MAXIMUM_MESSAGE_BYTES, MAXIMUM_SENDER_BYTES);
   return async (request) => {
     const { pathname } = new URL(request.url);
     const isBrowserRoute = BROWSER_ROUTES.includes(pathname);
@@ -69,12 +69,37 @@ async function routeRequest(
   const isMessageRoute = isWindowRoute || [...SEALED_ROUTES, APP_HALF_ROUTE].includes(pathname);
   if (request.method !== 'POST' || !(isMessageRoute || isAppKeyRoute)) return null;
 
-  const isHalf = [USER_HALF_ROUTE, APP_HALF_ROUTE].includes(pathname);
-  const maximumBytes = isHalf ? MAXIMUM_HALF_BYTES : MAXIMUM_MESSAGE_BYTES;
-  return readMessage(request, maximumBytes, async (message) => {
+  if (pathname === APP_HALF_ROUTE) {
+    return receiveAppHalf(dependencies, { matcher, readMessage }, request);
+  }
+  const isUserHalf = pathname === USER_HALF_ROUTE;
+  const maximumBytes = isUserHalf ? MAXIMUM_HALF_BYTES : MAXIMUM_MESSAGE_BYTES;
+  return readMessage(request, { maximumBytes, sender: 'pages' }, async (message) => {
     if (!message.ok) return refuse(message.error);
     return answerMessage(dependencies, matcher, request, pathname, message.value);
   });
+}
+
+async function receiveAppHalf(
+  { enclaveKeyPair, authenticateApp, vault }: EnclaveDependencies,
+  { matcher, readMessage }: { matcher: HalfMatcher; readMessage: MessageReader },
+  request: Request
+): Promise<Response | null> {
+  const appID = await authenticateApp(readAppSecret(request.headers));
+  if (!appID) return refuse('app-not-recognized');
+  const requestID = readRequestID(request);
+  if (!requestID) return refuse('malformed');
+  const limits = { maximumBytes: MAXIMUM_HALF_BYTES, sender: `app ${appID}` };
+  return readMessage(request, limits, async (message) => {
+    if (!message.ok) return refuse(message.error);
+    const half = { appID, sealed: message.value };
+    return acceptAppHalf({ enclaveKeyPair, vault }, matcher, requestID, half, request.signal);
+  });
+}
+
+function readRequestID(request: Request): string | null {
+  const requestID = request.headers.get(REQUEST_ID_HEADER) ?? '';
+  return REQUEST_ID_PATTERN.test(requestID) ? requestID : null;
 }
 
 async function answerMessage(
@@ -98,11 +123,9 @@ async function answerMessage(
     const recordID = request.headers.get(RECORD_ID_HEADER) ?? '';
     return respondWithBytes(await giveTicket(dependencies, sessionID, recordID, message));
   }
-  const requestID = request.headers.get(REQUEST_ID_HEADER) ?? '';
-  if (!REQUEST_ID_PATTERN.test(requestID)) return refuse('malformed');
-  return pathname === USER_HALF_ROUTE
-    ? acceptUserHalf(dependencies, matcher, requestID, message, request.signal)
-    : acceptAppHalf(dependencies, matcher, requestID, request, message);
+  const requestID = readRequestID(request);
+  if (!requestID) return refuse('malformed');
+  return acceptUserHalf(dependencies, matcher, requestID, message, request.signal);
 }
 
 async function revoke(

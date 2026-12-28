@@ -6,7 +6,14 @@ import type { ItemStore } from '@fiducy/fiducy-share';
 import { refuse } from './failures.ts';
 import { openTicket } from './ticket.ts';
 import { TICKET_MILLISECONDS } from './ticketKey.ts';
-import type { EnclaveDependencies, FailureCode, HalfMatcher, Side, UserHalf } from './types.ts';
+import type {
+  AppHalf,
+  EnclaveDependencies,
+  FailureCode,
+  HalfMatcher,
+  Side,
+  UserHalf
+} from './types.ts';
 
 const BEARER_PATTERN = /^Bearer (.+)$/i;
 
@@ -26,17 +33,15 @@ export async function acceptUserHalf(
 }
 
 export async function acceptAppHalf(
-  { enclaveKeyPair, authenticateApp, vault }: EnclaveDependencies,
+  { enclaveKeyPair, vault }: Pick<EnclaveDependencies, 'enclaveKeyPair' | 'vault'>,
   matcher: HalfMatcher,
   requestID: string,
-  request: Request,
-  sealed: Bytes
+  half: AppHalf,
+  signal: AbortSignal
 ): Promise<Response> {
-  const appID = await authenticateApp(readAppSecret(request.headers));
-  if (!appID) return refuse('app-not-recognized');
-  if (!isSealedTo(enclaveKeyPair, sealed)) return refuse('unknown-enclave-key');
+  if (!isSealedTo(enclaveKeyPair, half.sealed)) return refuse('unknown-enclave-key');
   if (!(await claimRequestID(vault.records, requestID, 'app'))) return refuse('request-id-used');
-  return matcher.submit(requestID, 'app', { appID, sealed }, request.signal);
+  return matcher.submit(requestID, 'app', half, signal);
 }
 
 export function readAppSecret(headers: Headers): string {
