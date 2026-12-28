@@ -27,8 +27,8 @@ function registerCurrentKey() {
 
 async function askAndExpectAnswer() {
   const answer = await user.ask(recordID);
-  if (!answer.server.includes('Hello')) throw new Error(`${answer.page} ${answer.server}`);
-  return answer.milliseconds;
+  if (!answer.text.includes('Hello')) throw new Error(answer.error ?? answer.text);
+  return answer;
 }
 
 async function measureRoundTrip() {
@@ -66,15 +66,21 @@ await check('Friction: connect a key with a passkey', async () => {
   ({ recordID, ticket, ticketID } = await user.connect(true));
   return `${Math.round(performance.now() - startedAt)} ms`;
 });
-await check('Friction: the first call', async () => `${Math.round(await askAndExpectAnswer())} ms`);
+await check('Friction: the first call', async () => {
+  return `${Math.round((await askAndExpectAnswer()).milliseconds)} ms`;
+});
 await check('Friction: warm calls', async () => {
-  const calls: number[] = [];
+  const calls: Awaited<ReturnType<typeof askAndExpectAnswer>>[] = [];
   const roundTrips: number[] = [];
   for (let count = 0; count < WARM_CALLS; count += 1) {
     calls.push(await askAndExpectAnswer());
     roundTrips.push(await measureRoundTrip());
   }
-  return `median ${findMedian(calls)} ms, bare round trip ${findMedian(roundTrips)} ms`;
+  const total = findMedian(calls.map(({ milliseconds }) => milliseconds));
+  const page = findMedian(calls.map(({ pageMilliseconds }) => pageMilliseconds));
+  const server = findMedian(calls.map(({ serverMilliseconds }) => serverMilliseconds));
+  const roundTrip = findMedian(roundTrips);
+  return `median ${total} ms, page half ${page}, app half ${server}, round trip ${roundTrip}`;
 });
 await check('Transit: no API key, ticket or prompt readable in the traffic', async () => {
   const traffic = [...user.requests, ...app.received].join('');
@@ -106,17 +112,18 @@ if (restartCommand) {
   await check('Recovery: a new enclave opens the same key with the same ticket', async () => {
     const restarting = Bun.spawn(['bash', '-c', restartCommand], { stdout: 'ignore' });
     expectEqual(await restarting.exited, 0);
-    return `${Math.round(await askAndExpectAnswer())} ms`;
+    return `${Math.round((await askAndExpectAnswer()).milliseconds)} ms`;
   });
 }
 
 await check('Revocation: a revoked ticket stops at once', async () => {
+  await askAndExpectAnswer();
   const revoked = await fetch(`${gatewayURL}/tickets/${ticketID}`, {
     method: 'DELETE',
     headers: { authorization: `Bearer ${appSecret}` }
   });
   expectEqual(revoked.status, 200);
-  expectEqual((await user.ask(recordID)).server.includes('Hello'), false);
+  expectEqual((await user.ask(recordID)).error, 'ticket-revoked');
 });
 await check('Recovery: a new device gets back in with the recovery code', async () => {
   app.changeUser(RECOVERY_USER_ID);
@@ -125,7 +132,7 @@ await check('Recovery: a new device gets back in with the recovery code', async 
   await newUser.recoverOnNewDevice(connected.recoveryCode);
   const answer = await newUser.ask(connected.recordID);
   await newUser.close();
-  if (!answer.server.includes('Hello')) throw new Error(answer.server);
+  if (!answer.text.includes('Hello')) throw new Error(answer.error ?? answer.text);
 });
 if (hasAWS) {
   await check('Revocation: deleting the Fiducy share leaves nothing to open', async () => {

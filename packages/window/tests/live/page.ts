@@ -10,10 +10,18 @@ declare const ENCLAVE_PCR0: string;
 declare const ENCLAVE_PCR16: string;
 declare const TEST_ROOT: string;
 
+interface LiveAnswer {
+  text: string;
+  error: string | null;
+  pageMilliseconds: number;
+  serverMilliseconds: number;
+  milliseconds: number;
+}
+
 declare global {
   interface Window {
     liveResults: PageResult[];
-    askLive: (recordID: string) => Promise<{ page: number; server: string; milliseconds: number }>;
+    askLive: (recordID: string) => Promise<LiveAnswer>;
   }
 }
 
@@ -53,9 +61,15 @@ window.askLive = async (recordID) => {
   const saved = await readTicket(recordID);
   const requestID = createRequestID();
   const startedAt = performance.now();
-  const [page, server] = await Promise.all([
-    sendUserHalf(connection, { ticket: saved?.ticket ?? '', requestID, call: null }),
+  const sendPageHalf = async () => {
+    await sendUserHalf(connection, { ticket: saved?.ticket ?? '', requestID, call: null });
+    return performance.now() - startedAt;
+  };
+  const [pageMilliseconds, server] = await Promise.all([
+    sendPageHalf(),
     post('/ask', { requestID })
   ]);
-  return { page: page.status, server, milliseconds: performance.now() - startedAt };
+  const { text, error, milliseconds: serverMilliseconds } = JSON.parse(server);
+  const milliseconds = performance.now() - startedAt;
+  return { text, error, pageMilliseconds, serverMilliseconds, milliseconds };
 };

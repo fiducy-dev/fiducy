@@ -17,12 +17,18 @@ export async function postSealed(input: PostSealedInput): Promise<Response> {
 
 async function sealAndPost(input: PostSealedInput) {
   const enclaveKey = await readEnclaveKey(input);
-  const response = await fetch(new URL(input.route, input.gatewayURL), {
-    method: 'POST',
-    headers: { 'content-type': 'application/octet-stream', ...input.headers },
-    body: await input.seal(enclaveKey),
-    signal: input.signal,
-    redirect: 'error'
+  const body = await input.seal(enclaveKey);
+  const post = () =>
+    fetch(new URL(input.route, input.gatewayURL), {
+      method: 'POST',
+      headers: { 'content-type': 'application/octet-stream', ...input.headers },
+      body,
+      signal: input.signal,
+      redirect: 'error'
+    });
+  const response = await post().catch((error) => {
+    if (input.signal?.aborted) throw error;
+    return post();
   });
   return { response, enclaveKeyID: enclaveKey.id };
 }

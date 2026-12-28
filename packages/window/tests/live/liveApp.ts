@@ -101,7 +101,12 @@ export async function startLiveApp(settings: LiveSettings) {
     }
     const { target, init } = createPrompt();
     const providerFetch = createProviderFetch(createAppInput(input.requestID ?? ''));
-    return (await providerFetch(`${gatewayURL}${target}`, init)).text();
+    const startedAt = performance.now();
+    const response = await providerFetch(`${gatewayURL}${target}`, init);
+    const text = await response.text();
+    const milliseconds = performance.now() - startedAt;
+    const error = response.headers.get('x-fiducy-error');
+    return JSON.stringify({ text, error, milliseconds });
   }
 
   const pageServer = Bun.serve({
