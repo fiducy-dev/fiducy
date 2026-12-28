@@ -18,6 +18,7 @@ const TICKET_PREFIX = 'fiducy_ticket_';
 const TICKET_LABEL = 'fiducy ticket';
 const TICKET_ID_LENGTH = 16;
 const NONCE_LENGTH = 12;
+const MAXIMUM_TICKET_LENGTH = 16 * 1024;
 
 export async function issueTicket(
   ticketKeys: TicketKeySource,
@@ -45,6 +46,7 @@ export async function openTicket(
   ticketKeys: TicketKeySource,
   ticket: string
 ): Promise<Result<TicketContent, TicketFailure>> {
+  if (ticket.length > MAXIMUM_TICKET_LENGTH) return fail('ticket-invalid');
   const decoded = decodeVersionedText(TICKET_PREFIX, ticket);
   const [encodedPeriod, nonce, ciphertext, ...extra] = decoded.ok ? decoded.value : [];
   if (!encodedPeriod || !nonce || !ciphertext || extra.length > 0) return fail('ticket-invalid');

@@ -1,6 +1,7 @@
 import type { Bytes } from '@fiducy/core';
 
 const LENGTH_PREFIX = 4;
+const MAXIMUM_FIELDS = 16;
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]*$/;
 
 const textEncoder = new TextEncoder();
@@ -37,6 +38,7 @@ export function decodeFields(encoded: Bytes): Bytes[] | null {
   const fields: Bytes[] = [];
   let offset = 0;
   while (offset < encoded.length) {
+    if (fields.length === MAXIMUM_FIELDS) return null;
     if (offset + LENGTH_PREFIX > encoded.length) return null;
     const start = offset + LENGTH_PREFIX;
     const end = start + view.getUint32(offset);
@@ -57,7 +59,9 @@ export function decodeBase64URL(text: string): Bytes | null {
   try {
     const characters = atob(text.replaceAll('-', '+').replaceAll('_', '/'));
     const bytes = Uint8Array.from(characters, (character) => character.charCodeAt(0));
-    return encodeBase64URL(bytes) === text ? bytes : null;
+    const lastBytes = bytes.slice(bytes.length - (bytes.length % 3));
+    const lastCharacters = text.slice(text.length - (text.length % 4));
+    return encodeBase64URL(lastBytes) === lastCharacters ? bytes : null;
   } catch {
     return null;
   }

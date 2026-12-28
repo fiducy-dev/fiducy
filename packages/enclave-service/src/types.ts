@@ -90,6 +90,12 @@ export type TicketFailure = 'ticket-invalid' | 'ticket-expired' | 'key-service-u
 
 export type Side = 'user' | 'app';
 
+export type MessageReader = (
+  request: Request,
+  maximumBytes: number,
+  answer: (message: Result<Bytes, FailureCode>) => Promise<Response | null>
+) => Promise<Response | null>;
+
 export interface UserHalf {
   ticket: TicketContent;
   call: ProviderCall | null;
@@ -131,6 +137,8 @@ export interface CallToMake {
 }
 
 export type FailureCode =
+  | 'gateway-busy'
+  | 'message-too-large'
   | TicketFailure
   | 'ticket-revoked'
   | 'app-key-changed'
