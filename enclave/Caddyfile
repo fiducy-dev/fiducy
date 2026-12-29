@@ -1,5 +1,12 @@
 {
 	cert_issuer acme
+	servers {
+		timeouts {
+			read_header 10s
+			read_body 60s
+			idle 60s
+		}
+	}
 }
 
 {$FIDUCY_PUBLIC_HOST} {

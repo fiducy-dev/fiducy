@@ -183,7 +183,7 @@ After=docker.service nitro-enclaves-allocator.service
 Requires=docker.service
 [Service]
 ExecStartPre=-/usr/bin/docker rm -f fiducy-enclave
-ExecStart=/usr/bin/docker run --rm --name fiducy-enclave --privileged --device /dev/nitro_enclaves -p 443:443 -p 80:80 ${image}
+ExecStart=/usr/bin/docker run --rm --name fiducy-enclave --privileged --device /dev/nitro_enclaves --ulimit nofile=65536:65536 -p 443:443 -p 80:80 ${image}
 ExecStop=/usr/bin/docker stop fiducy-enclave
 Restart=always
 RestartSec=5

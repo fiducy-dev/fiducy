@@ -21,5 +21,5 @@ COPY Caddyfile /etc/caddy/Caddyfile
 RUN mkdir -p /data/caddy /config && chmod 700 /data /data/caddy /config
 
 WORKDIR /app
-COPY gateway.js /app/gateway.js
-CMD ["bun", "/app/gateway.js"]
+COPY gateway.js start.sh /app/
+CMD ["sh", "/app/start.sh"]
