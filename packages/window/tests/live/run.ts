@@ -5,6 +5,7 @@ import { chromium } from 'playwright';
 import { createBrowserUser } from './browserUser.ts';
 import { check, countFailures, expectEqual, findMedian, readCode } from './checks.ts';
 import { startLiveApp } from './liveApp.ts';
+import { checkManaging } from './manageChecks.ts';
 import { API_KEY, USER, readSettings } from './settings.ts';
 import { checkStorage, checkSwappedAppKey, deleteRecord } from './storageChecks.ts';
 
@@ -125,15 +126,10 @@ await check('Revocation: a revoked ticket stops at once', async () => {
   expectEqual(revoked.status, 200);
   expectEqual((await user.ask(recordID)).error, 'ticket-revoked');
 });
-await check('Recovery: a new device gets back in with the recovery code', async () => {
-  app.changeUser(RECOVERY_USER_ID);
-  const newUser = await createBrowserUser(browser);
-  const connected = await newUser.connect(false);
-  await newUser.recoverOnNewDevice(connected.recoveryCode);
-  const answer = await newUser.ask(connected.recordID);
-  await newUser.close();
-  if (!answer.text.includes('Hello')) throw new Error(answer.error ?? answer.text);
-});
+app.changeUser(RECOVERY_USER_ID);
+const newUser = await createBrowserUser(browser);
+await checkManaging(gatewayURL, app, newUser);
+await newUser.close();
 if (hasAWS) {
   await check('Revocation: deleting the Fiducy share leaves nothing to open', async () => {
     await deleteRecord(settings, recordID);

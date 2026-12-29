@@ -4,6 +4,11 @@ import type { ProviderCall, SealingKeyPair } from '@fiducy/enclave-channel';
 import type { RecordContext, VaultDependencies, VaultUser } from '@fiducy/fiducy-share';
 import type { ProviderRegistry, TokenUsage } from '@fiducy/providers';
 
+export interface ManagedVault {
+  user: VaultUser;
+  recordID: string | null;
+}
+
 export interface NewSession extends VaultUser {
   recordID: string | null;
   pageOrigin: string;

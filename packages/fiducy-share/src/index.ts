@@ -5,7 +5,8 @@ export { createKMSSecretSource, createLocalSecretSource } from './secretSource.t
 export { createCachingShareWrapper } from './shareCache.ts';
 export { createKMSShareWrapper, createLocalShareWrapper } from './shareWrapper.ts';
 export { createUnlockChallenge, unlock } from './unlock.ts';
-export { addUnlockMethod, listUnlockMethods, removeUnlockMethod } from './unlockMethods.ts';
+export { addUnlockMethod, listUnlockMethods } from './unlockMethods.ts';
+export { mayManage, removeUnlockMethod } from './unlockMethods.ts';
 
 export type { AttestedKMSOptions, KMSSender } from './types.ts';
 export type { ChangeMethodFailure, FinishRecordFailure, FinishRecordInput } from './types.ts';

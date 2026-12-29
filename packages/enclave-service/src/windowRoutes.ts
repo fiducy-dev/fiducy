@@ -1,15 +1,17 @@
+import { fail, succeed } from '@fiducy/core';
 import type { Bytes } from '@fiducy/core';
 import { SESSIONS_ROUTE, decodeJSON, isObject, isText } from '@fiducy/enclave-channel';
 import { VAULT_ROUTES } from '@fiducy/enclave-channel';
-import { addUnlockMethod, createUnlockChallenge, finishRecord } from '@fiducy/fiducy-share';
-import { unlock } from '@fiducy/fiducy-share';
+import { addUnlockMethod, createUnlockChallenge, deleteRecord } from '@fiducy/fiducy-share';
+import { finishRecord, listUnlockMethods, mayManage } from '@fiducy/fiducy-share';
+import { removeUnlockMethod, unlock } from '@fiducy/fiducy-share';
 
 import { refuse } from './failures.ts';
 import { readAppSecret } from './halves.ts';
 import { isShortText, parseUnlockMethod, parseUnlockMethods } from './parseUnlockInput.ts';
 import { parseUnlockProof } from './parseUnlockInput.ts';
 import { createSession, hashToken, readSession } from './sessions.ts';
-import type { EnclaveDependencies, StoredSession } from './types.ts';
+import type { EnclaveDependencies, ManagedVault, StoredSession } from './types.ts';
 
 export async function answerWindowRoute(
   dependencies: EnclaveDependencies,
@@ -73,9 +75,32 @@ async function answerVaultRoute(
     const context = { ...user, recordID: sessionRecordID };
     return reply(await finishRecord(vault, { context, wrappedUserShare, firstMethods }));
   }
-  const newMethod = parseUnlockMethod(input.newMethod);
-  if (!newMethod || !isShortText(input.manageToken)) return refuse('malformed');
-  return reply(await addUnlockMethod(vault, user, input.manageToken, newMethod));
+  return manageVault(vault, pathname, { user, recordID: sessionRecordID }, input);
+}
+
+async function manageVault(
+  vault: EnclaveDependencies['vault'],
+  pathname: string,
+  { user, recordID }: ManagedVault,
+  { manageToken, newMethod, methodID }: Record<string, unknown>
+): Promise<Response> {
+  if (!isShortText(manageToken)) return refuse('malformed');
+  if (pathname === VAULT_ROUTES.methods) {
+    const parsedMethod = parseUnlockMethod(newMethod);
+    if (!parsedMethod) return refuse('malformed');
+    return reply(await addUnlockMethod(vault, user, manageToken, parsedMethod));
+  }
+  if (pathname === VAULT_ROUTES.removeMethod) {
+    if (!isShortText(methodID)) return refuse('malformed');
+    return reply(await removeUnlockMethod(vault, user, manageToken, methodID));
+  }
+  if (!(await mayManage(vault, user, manageToken))) return reply(fail('unknown_manage_token'));
+  if (pathname === VAULT_ROUTES.listMethods) {
+    return reply(succeed(await listUnlockMethods(vault, user)));
+  }
+  if (!recordID) return refuse('malformed');
+  const isDeleted = await deleteRecord(vault, { ...user, recordID });
+  return reply(isDeleted ? succeed(null) : fail('no_record'));
 }
 
 function reply(data: unknown): Response {
