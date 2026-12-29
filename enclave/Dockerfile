@@ -13,6 +13,7 @@ ENV FIDUCY_ENCLAVE_CONFIG_PARAMETER=/fiducy/enclave-config \
     XDG_DATA_HOME=/data \
     XDG_CONFIG_HOME=/config \
     AWS_KMS_ENDPOINT=http://127.0.0.1:9999 \
+    BUN_CONFIG_MAX_HTTP_REQUESTS=2048 \
     PORT=8787
 
 COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
