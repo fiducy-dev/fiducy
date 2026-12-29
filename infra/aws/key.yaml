@@ -187,7 +187,7 @@ Resources:
             Principal: '*'
             Action: kms:ReEncrypt*
             Resource: '*'
-          - Sid: NobodyKnowsTheAppKeyCheckSecret
+          - Sid: NobodyKnowsTheSecretsOfTheEnclave
             Effect: Deny
             Principal: '*'
             Action:
@@ -198,7 +198,7 @@ Resources:
             Resource: '*'
             Condition:
               StringEquals:
-                kms:EncryptionContext:fiducyPurpose: app-key-check
+                kms:EncryptionContext:fiducyPurpose: [app-key-check, ticket-key]
 
   # The sealed records. Here, not next to the host, so a rebuilt host finds every stored key again.
   KeysTable:

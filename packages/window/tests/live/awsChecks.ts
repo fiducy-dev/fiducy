@@ -43,8 +43,8 @@ export async function tryAdminDecrypt({ keyID }: LiveSettings, wrapped: string, 
   return runAWS('kms', 'decrypt', ...input, '--encryption-context', context);
 }
 
-export async function tryPlantingSecret({ keyID }: LiveSettings) {
-  const context = ['--encryption-context', 'fiducyPurpose=app-key-check'];
+export async function tryPlantingSecret({ keyID }: LiveSettings, purpose: string) {
+  const context = ['--encryption-context', `fiducyPurpose=${purpose}`];
   const key = ['--key-id', keyID];
   return Promise.all([
     runAWS('kms', 'encrypt', ...key, '--plaintext', 'AAAA', ...context),

@@ -78,6 +78,7 @@ export interface ThreeShareOptions
   extends Pick<GatewayDependencies, 'appDirectory' | 'usageLedger' | 'providerRegistry'> {
   vault: VaultDependencies;
   appKeySecrets: SecretSource;
+  ticketKeySecrets: SecretSource;
   controlPlaneToken?: string;
   enclaveKeyPair: SealingKeyPair;
 }

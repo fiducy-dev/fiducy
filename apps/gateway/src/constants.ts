@@ -17,6 +17,7 @@ export const ATTESTATION_PATH = '/v1/attestation';
 export const MAXIMUM_NONCE_LENGTH = 512;
 export const GATEWAY_TOKEN_PURPOSE = 'gateway-token';
 export const APP_KEY_CHECK_PURPOSE = 'app-key-check';
+export const TICKET_KEY_PURPOSE = 'ticket-key';
 export const ENCLAVE_PLACEHOLDER_CREDENTIALS = {
   accessKeyId: 'enclave-placeholder',
   secretAccessKey: 'enclave-placeholder'

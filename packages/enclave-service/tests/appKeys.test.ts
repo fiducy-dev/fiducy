@@ -52,8 +52,8 @@ function post(route: string, body: object, appSecret = APP_SECRET) {
 }
 
 async function swapItem(key: string, value: string) {
-  await service.vault.records.take(key);
-  await service.vault.records.create(key, value);
+  await service.items.take(key);
+  await service.items.create(key, value);
 }
 
 const createKeyring = () => loadAppKeyring(generateShareSecret());
@@ -151,7 +151,7 @@ describe('a key swapped in the database', () => {
   it('never receives an app share', async () => {
     const thief = exportAppPublicKey(await createKeyring());
     const session = await service.startSession();
-    const stored = JSON.parse((await service.vault.records.read(APPROVED_ITEM)) ?? '');
+    const stored = JSON.parse((await service.items.read(APPROVED_ITEM)) ?? '');
     stored.appKey.publicKey = thief;
     await swapItem(APPROVED_ITEM, JSON.stringify(stored));
     const connected = await connectKey(service.connection, session, 'openai', API_KEY);
@@ -161,8 +161,8 @@ describe('a key swapped in the database', () => {
   it('cannot be a waiting key, or the approved key of another app', async () => {
     await register(await createKeyring());
     const session = await service.startSession();
-    const approved = (await service.vault.records.read(APPROVED_ITEM)) ?? '';
-    await swapItem(APPROVED_ITEM, (await service.vault.records.read(PENDING_ITEM)) ?? '');
+    const approved = (await service.items.read(APPROVED_ITEM)) ?? '';
+    await swapItem(APPROVED_ITEM, (await service.items.read(PENDING_ITEM)) ?? '');
     const connected = await connectKey(service.connection, session, 'openai', API_KEY);
     expect(connected).toEqual({ ok: false, error: 'app-key-not-approved' });
     await swapItem(JSON.stringify(['app-key-approved', 'app_2']), approved);
