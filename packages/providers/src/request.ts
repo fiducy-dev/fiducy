@@ -9,10 +9,15 @@ import type {
   UpstreamRequestInput
 } from './types.ts';
 
+const ENCODED_PATH_SYNTAX = /%(2e|2f|5c)/i;
+
 export function isPathAllowed(provider: ProviderConfiguration, path: string): boolean {
   if (!path.startsWith(provider.allowedPathPrefix)) return false;
   if (path.includes('..') || path.includes('//') || path.includes('\\')) return false;
-  return new URL(path, provider.baseURL).origin === new URL(provider.baseURL).origin;
+  const [pathname = ''] = path.split('?');
+  if (ENCODED_PATH_SYNTAX.test(pathname)) return false;
+  const target = new URL(path, provider.baseURL);
+  return target.origin === new URL(provider.baseURL).origin && target.pathname === pathname;
 }
 
 export function copyHeadersWithout(source: Headers, strippedNames: string[]): Headers {

@@ -119,6 +119,16 @@ describe('a call that must fail', () => {
     expect(service.provider.recordedRequests).toEqual([]);
   });
 
+  it('answers a page with a bad ticket at once and still tells the app server why', async () => {
+    const { storedShare } = await service.connect();
+    const requestID = createRequestID();
+    const startedAt = performance.now();
+    const user = await sendUserHalf(service.connection, { ticket: 'bad', requestID, call: null });
+    expect(performance.now() - startedAt).toBeLessThan(500);
+    const app = await sendAppHalfWithoutPrompt(service.createAppInput(storedShare, requestID));
+    expectBothRefused({ user, app }, 'ticket-invalid');
+  });
+
   it('makes no call when the first sender has left', async () => {
     const { ticket, storedShare } = await service.connect();
     const requestID = createRequestID();
