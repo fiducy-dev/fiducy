@@ -123,6 +123,7 @@ export interface WaitingHalf {
   half: Halves[Side];
   signal: AbortSignal;
   answer: (answers: Answers) => void;
+  stopWaiting: () => void;
 }
 
 export interface HalfMatcher {
