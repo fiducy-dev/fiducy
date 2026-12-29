@@ -34,7 +34,9 @@ beforeAll(async () => {
   service = await startTestService(3000);
   browser = await chromium.launch();
   page = await browser.newPage();
-  await page.goto(`http://localhost:${pageServer.port}`);
+  const pageOrigin = `http://localhost:${pageServer.port}`;
+  service.vault.windowOrigin = pageOrigin;
+  await page.goto(pageOrigin);
   await page.waitForFunction(() => 'createRequestID' in window);
 }, BROWSER_START_MILLISECONDS);
 afterAll(async () => {

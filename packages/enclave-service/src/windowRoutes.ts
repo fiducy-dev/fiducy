@@ -1,7 +1,6 @@
 import type { Bytes } from '@fiducy/core';
-import { SESSIONS_ROUTE, SESSION_ROUTE, decodeJSON, isObject } from '@fiducy/enclave-channel';
+import { SESSIONS_ROUTE, decodeJSON, isObject, isText } from '@fiducy/enclave-channel';
 import { VAULT_ROUTES } from '@fiducy/enclave-channel';
-import type { WindowSession } from '@fiducy/enclave-channel';
 import { addUnlockMethod, createUnlockChallenge, finishRecord } from '@fiducy/fiducy-share';
 import { unlock } from '@fiducy/fiducy-share';
 
@@ -9,7 +8,7 @@ import { refuse } from './failures.ts';
 import { readAppSecret } from './halves.ts';
 import { isShortText, parseUnlockMethod, parseUnlockMethods } from './parseUnlockInput.ts';
 import { parseUnlockProof } from './parseUnlockInput.ts';
-import { createSession, readSession } from './sessions.ts';
+import { createSession, hashToken, readSession } from './sessions.ts';
 import type { EnclaveDependencies, StoredSession } from './types.ts';
 
 export async function answerWindowRoute(
@@ -24,7 +23,6 @@ export async function answerWindowRoute(
   if (pathname === SESSIONS_ROUTE) return startSession(dependencies, request, input);
   const session = await readSession(dependencies.vault.records, sessionID);
   if (!session) return refuse('session-not-found');
-  if (pathname === SESSION_ROUTE) return describeSession(dependencies, sessionID, session);
   return answerVaultRoute(dependencies, pathname, session, input);
 }
 
@@ -46,21 +44,10 @@ async function startSession(
   return Response.json({ data: { sessionID }, message: 'Open the window with this session' });
 }
 
-async function describeSession(
-  { readApp }: EnclaveDependencies,
-  sessionID: string,
-  session: StoredSession
-): Promise<Response> {
-  const app = await readApp(session.appID);
-  if (!app) return refuse('app-not-recognized');
-  const data: WindowSession = { ...session, sessionID, appName: app.name };
-  return Response.json({ data, message: 'The session is open' });
-}
-
 async function answerVaultRoute(
   { vault }: EnclaveDependencies,
   pathname: string,
-  { appID, userID, recordID: sessionRecordID }: StoredSession,
+  { appID, userID, recordID: sessionRecordID, finishTokenHash }: StoredSession,
   input: Record<string, unknown>
 ): Promise<Response | null> {
   const user = { appID, userID };
@@ -76,9 +63,12 @@ async function answerVaultRoute(
   }
   if (pathname === VAULT_ROUTES.finish) {
     const firstMethods = parseUnlockMethods(input.firstMethods);
-    const { wrappedUserShare } = input;
+    const { wrappedUserShare, finishToken } = input;
     if (!sessionRecordID || !firstMethods || !isShortText(wrappedUserShare)) {
       return refuse('malformed');
+    }
+    if (!isText(finishToken) || (await hashToken(finishToken)) !== finishTokenHash) {
+      return refuse('session-not-found');
     }
     const context = { ...user, recordID: sessionRecordID };
     return reply(await finishRecord(vault, { context, wrappedUserShare, firstMethods }));

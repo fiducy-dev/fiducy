@@ -105,13 +105,13 @@ describe('the gateway with three shares turned on', () => {
     const session = { ...USER, sessionID };
     const connected = await connectKey(connection, session, 'openai', 'sk-test-key');
     if (!connected.ok) throw new Error(connected.error);
-    const { recordID, handle, userShare } = connected.value;
+    const { recordID, handle, userShare, finishToken } = connected.value;
 
     const method = { kind: 'recovery_code', proof: 'proof', wrappedWrappingKey: 'wrapped' };
     const finished = await fetch(`${gatewayURL}${VAULT_ROUTES.finish}`, {
       method: 'POST',
       headers: { 'x-fiducy-session-id': sessionID },
-      body: JSON.stringify({ wrappedUserShare: 'wrapped', firstMethods: [method] })
+      body: JSON.stringify({ wrappedUserShare: 'wrapped', firstMethods: [method], finishToken })
     });
     expect((await finished.json()).data.ok).toBe(true);
     const issued = await requestTicket(connection, session, recordID, userShare);

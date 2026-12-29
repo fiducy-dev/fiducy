@@ -4,6 +4,7 @@ import type { Bytes, Result } from '@fiducy/core';
 import { encodeBase64URL, generateRandomBytes } from './encoding.ts';
 import { CONNECT_ROUTE, RECORD_ID_HEADER, SESSION_ID_HEADER, TICKET_ROUTE } from './messages.ts';
 import { USER_HALF_ROUTE, bindToRequest, bindToSession, encodeUserHalf } from './messages.ts';
+import { SESSION_ROUTE, bindToWindow, decodeWindowSession } from './messages.ts';
 import { decodeConnectedKey, decodeIssuedTicket, encodeConnectRequest } from './messages.ts';
 import { encodeTicketRequest } from './messages.ts';
 import { REQUEST_ID_HEADER, postSealed } from './postSealed.ts';
@@ -11,11 +12,30 @@ import { KEY_PAIR_SEED_LENGTH, createKeyPairFromSeed } from './seal.ts';
 import { openMessage, sealMessage } from './sealedMessage.ts';
 import type { ConnectSession, ConnectedKey, EnclaveConnection, IssuedTicket } from './types.ts';
 import type { SealedMessageBinding, SealingKeyPair, SendUserHalfInput } from './types.ts';
+import type { WindowSession } from './types.ts';
 
 const REQUEST_ID_LENGTH = 16;
 
 export function createRequestID(): string {
   return encodeBase64URL(generateRandomBytes(REQUEST_ID_LENGTH));
+}
+
+export async function openSession(
+  connection: EnclaveConnection,
+  sessionID: string
+): Promise<Result<WindowSession, string>> {
+  const replyKeyPair = await createReplyKeyPair();
+  const response = await postSealed({
+    ...connection,
+    route: SESSION_ROUTE,
+    headers: { [SESSION_ID_HEADER]: sessionID },
+    seal: (enclaveKey) => {
+      const binding = bindToWindow('window session request', sessionID);
+      return sealMessage(enclaveKey, replyKeyPair.publicKey.slice(), binding);
+    }
+  });
+  const binding = bindToWindow('window session', sessionID);
+  return readReply(response, replyKeyPair, binding, decodeWindowSession);
 }
 
 export async function connectKey(

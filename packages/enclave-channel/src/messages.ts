@@ -6,6 +6,7 @@ import { decodeProviderCall, encodeProviderCall, isObject, isText } from './prov
 import { SHARE_LENGTH } from './types.ts';
 import type { ConnectRequest, ConnectSession, ConnectedKey, IssuedTicket } from './types.ts';
 import type { SealedMessageBinding, TicketRequest, UserHalfContent } from './types.ts';
+import type { WindowSession } from './types.ts';
 
 export const CONNECT_ROUTE = '/connect';
 export const TICKET_ROUTE = '/ticket';
@@ -29,6 +30,13 @@ export function bindToSession(
   return { label: `fiducy ${label}`, ids: [sessionID, appID, userID, recordID] };
 }
 
+export function bindToWindow(
+  label: 'window session request' | 'window session',
+  sessionID: string
+): SealedMessageBinding {
+  return { label: `fiducy ${label}`, ids: [sessionID] };
+}
+
 export function bindToRequest(requestID: string): SealedMessageBinding {
   return { label: 'fiducy user half', ids: [requestID] };
 }
@@ -43,14 +51,36 @@ export function decodeConnectRequest(bytes: Bytes): ConnectRequest | null {
   return { provider: decodeText(provider), apiKey: decodeText(apiKey), replyPublicKey };
 }
 
-export function encodeConnectedKey({ recordID, handle, userShare }: ConnectedKey): Bytes {
-  return encodeFields([encodeText(recordID), encodeText(handle), userShare]);
+export function encodeConnectedKey(connected: ConnectedKey): Bytes {
+  const { recordID, handle, userShare, finishToken } = connected;
+  return encodeFields([
+    encodeText(recordID),
+    encodeText(handle),
+    userShare,
+    encodeText(finishToken)
+  ]);
 }
 
 export function decodeConnectedKey(bytes: Bytes): ConnectedKey | null {
-  const [recordID, handle, userShare, ...extra] = decodeFields(bytes) ?? [];
-  if (!recordID || !handle || userShare?.length !== SHARE_LENGTH || extra.length > 0) return null;
-  return { recordID: decodeText(recordID), handle: decodeText(handle), userShare };
+  const [recordID, handle, userShare, finishToken, ...extra] = decodeFields(bytes) ?? [];
+  if (!recordID || !handle || userShare?.length !== SHARE_LENGTH) return null;
+  if (!finishToken || extra.length > 0) return null;
+  return {
+    recordID: decodeText(recordID),
+    handle: decodeText(handle),
+    userShare,
+    finishToken: decodeText(finishToken)
+  };
+}
+
+export function decodeWindowSession(bytes: Bytes): WindowSession | null {
+  const session = decodeJSON(bytes);
+  if (!isObject(session)) return null;
+  const { sessionID, appID, userID, recordID, pageOrigin, appName } = session;
+  if (!isText(sessionID) || !isText(appID) || !isText(userID)) return null;
+  if (!isText(pageOrigin) || !isText(appName)) return null;
+  if (recordID !== null && !isText(recordID)) return null;
+  return { sessionID, appID, userID, recordID, pageOrigin, appName };
 }
 
 export function encodeTicketRequest({ userShare, replyPublicKey }: TicketRequest): Bytes {

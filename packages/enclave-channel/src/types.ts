@@ -78,6 +78,7 @@ export interface ConnectedKey {
   recordID: string;
   handle: string;
   userShare: Bytes;
+  finishToken: string;
 }
 
 export interface TicketRequest {
