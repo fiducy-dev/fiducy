@@ -46,6 +46,7 @@ async function startGateway(controlPlaneURL: string, providerURL: string) {
       windowOrigin: 'https://vault.example'
     },
     appKeySecrets: createLocalSecretSource(generateRandomBytes(32), 'app-key-check'),
+    ticketKeySecrets: createLocalSecretSource(generateRandomBytes(32), 'ticket-key'),
     controlPlaneToken: GATEWAY_TOKEN,
     enclaveKeyPair: await createKeyPairFromSeed(generateRandomBytes(32)),
     appDirectory,
