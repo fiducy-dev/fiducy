@@ -17,8 +17,10 @@ export function applyRules(
   { method, body }: ProviderCall,
   { allowedModels, maximumOutputTokens }: CallRules
 ): Result<Bytes | null, FailureCode> {
-  if (METHODS_WITHOUT_BODY.includes(method)) return succeed(null);
-  if (!allowedModels && maximumOutputTokens === undefined) return succeed(body);
+  if (!allowedModels && maximumOutputTokens === undefined) {
+    return succeed(METHODS_WITHOUT_BODY.includes(method) ? null : body);
+  }
+  if (method !== 'POST') return fail('endpoint-not-allowed');
 
   const metered = meterRequest({
     provider,
