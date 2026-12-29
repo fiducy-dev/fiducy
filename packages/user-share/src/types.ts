@@ -1,4 +1,5 @@
 import type { Bytes } from '@fiducy/core';
+import { StringLike } from 'bun';
 
 export const USER_SHARE_FORMAT_VERSION = 1;
 export const USER_SHARE_LENGTH = 32;
@@ -41,3 +42,42 @@ export interface PrfKey {
 }
 
 export type UnwrapFailure = 'unsupported_version' | 'invalid_length' | 'wrong_key_or_tampered';
+
+export interface PasskeyAsserttion {
+  credentialID: string;
+  clientDataJSON: string;
+  authenticatorData: string;
+  signature: string;
+}
+
+export interface CreatePasskeyInput {
+  relyingPartyID: string;
+  accountName: string;
+}
+
+export interface CreatedPasskey {
+  credentialID: Bytes;
+  userHandle: Bytes;
+  publicKey: Bytes;
+  publicKeyAlgorithm: number;
+  prfOutput: Bytes;
+}
+
+export interface UsePasskeyInput {
+  relyingPartyID: string;
+  challenge: Bytes;
+  credentialIDs: Bytes[];
+}
+
+export interface UsedPasskey {
+  credentialID: Bytes;
+  assertion: PasskeyAsserttion;
+  prfOutput: Bytes;
+}
+
+export type PasskeyFailure =
+  | 'passkeys_unavailable'
+  | 'user_cancelled'
+  | 'wrong_relying_party'
+  | 'prf_unsupported'
+;
