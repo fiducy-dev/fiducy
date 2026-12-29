@@ -190,7 +190,29 @@ RestartSec=5
 [Install]
 WantedBy=multi-user.target
 EOF
+  write_health_units
   systemctl daemon-reload
+}
+
+write_health_units() {
+  install -m 755 "$RELEASE_DIR/infra/aws/parent/check-gateway.sh" /usr/local/bin/fiducy-check-gateway
+  cat > /etc/systemd/system/fiducy-health.service <<EOF
+[Unit]
+Description=Restart the Fiducy enclave when its gateway stops answering
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/fiducy-check-gateway ${GATEWAY_HOST}
+EOF
+  cat > /etc/systemd/system/fiducy-health.timer <<EOF
+[Unit]
+Description=Check the Fiducy gateway every 30 seconds
+[Timer]
+OnActiveSec=30
+OnUnitInactiveSec=30
+AccuracySec=5
+[Install]
+WantedBy=timers.target
+EOF
 }
 
 retire_host_apps() {
@@ -240,6 +262,7 @@ start_services() {
   write_units "$(cat "$PINNED_IMAGE_FILE")"
   systemctl enable fiducy-enclave >/dev/null
   systemctl restart fiducy-enclave
+  systemctl enable --now fiducy-health.timer >/dev/null
   wait_for_gateway
   log "Gateway:  https://${GATEWAY_HOST}"
   log "Console:  ${CONTROL_PLANE_URL}"
