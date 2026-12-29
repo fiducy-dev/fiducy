@@ -5,14 +5,13 @@ import { VAULT_ROUTES } from '@fiducy/enclave-channel';
 import { addUnlockMethod, createUnlockChallenge, deleteRecord } from '@fiducy/fiducy-share';
 import { finishRecord, listUnlockMethods, mayManage } from '@fiducy/fiducy-share';
 import { removeUnlockMethod, unlock } from '@fiducy/fiducy-share';
-import type { VaultUser } from '@fiducy/fiducy-share';
 
 import { refuse } from './failures.ts';
 import { readAppSecret } from './halves.ts';
 import { isShortText, parseUnlockMethod, parseUnlockMethods } from './parseUnlockInput.ts';
 import { parseUnlockProof } from './parseUnlockInput.ts';
 import { createSession, hashToken, readSession } from './sessions.ts';
-import type { EnclaveDependencies, StoredSession } from './types.ts';
+import type { EnclaveDependencies, ManagedVault, StoredSession } from './types.ts';
 
 export async function answerWindowRoute(
   dependencies: EnclaveDependencies,
@@ -82,7 +81,7 @@ async function answerVaultRoute(
 async function manageVault(
   vault: EnclaveDependencies['vault'],
   pathname: string,
-  { user, recordID }: { user: VaultUser; recordID: string | null },
+  { user, recordID }: ManagedVault,
   { manageToken, newMethod, methodID }: Record<string, unknown>
 ): Promise<Response> {
   if (!isShortText(manageToken)) return refuse('malformed');
