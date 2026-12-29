@@ -33,8 +33,11 @@ export async function checkStorage(settings: LiveSettings, recordID: string, tic
     expectEqual(tried.isDone, false);
     if (!tried.problem.includes('explicit deny')) throw new Error(tried.problem);
   });
-  await check('Storage: an AWS admin cannot plant the secret of the tamper check', async () => {
-    for (const { isDone, problem } of await tryPlantingSecret(settings)) {
+  await check('Storage: an AWS admin cannot plant a secret of the enclave', async () => {
+    const attempts = ['app-key-check', 'ticket-key'].map((purpose) =>
+      tryPlantingSecret(settings, purpose)
+    );
+    for (const { isDone, problem } of (await Promise.all(attempts)).flat()) {
       expectEqual(isDone, false);
       if (!problem.includes('explicit deny')) throw new Error(problem);
     }

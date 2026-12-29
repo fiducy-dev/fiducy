@@ -43,9 +43,9 @@ create_key_policy() {
       {Sid: "DecryptOnlyWithThePinnedConfig", Effect: "Deny", Principal: "*", Action: "kms:Decrypt", Resource: "*",
         Condition: {StringNotEqualsIgnoreCase: {"kms:RecipientAttestation:PCR16": $pcr16}}},
       {Sid: "NoReEncrypt", Effect: "Deny", Principal: "*", Action: "kms:ReEncrypt*", Resource: "*"},
-      {Sid: "NobodyKnowsTheAppKeyCheckSecret", Effect: "Deny", Principal: "*", Resource: "*",
+      {Sid: "NobodyKnowsTheSecretsOfTheEnclave", Effect: "Deny", Principal: "*", Resource: "*",
         Action: ["kms:Encrypt", "kms:GenerateDataKey", "kms:GenerateDataKeyPair", "kms:GenerateDataKeyPairWithoutPlaintext"],
-        Condition: {StringEquals: {"kms:EncryptionContext:fiducyPurpose": "app-key-check"}}}]}'
+        Condition: {StringEquals: {"kms:EncryptionContext:fiducyPurpose": ["app-key-check", "ticket-key"]}}}]}'
 }
 
 create_table() {

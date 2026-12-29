@@ -16,7 +16,8 @@ import { startMockProvider } from '@fiducy/testing';
 import { verifyGatewayWithRoot } from '../../core/src/attestation/gateway.ts';
 import { TEST_PCR0, TEST_ROOT_FINGERPRINT } from '../../core/tests/attestation/buildDocument.ts';
 import { buildDocument, buildPayload } from '../../core/tests/attestation/buildDocument.ts';
-import { createAppKeyStore, createEnclaveService, createTicketKeySource } from '../src';
+import { createAppKeyStore, createEnclaveService, createSignedItemStore } from '../src';
+import { createTicketKeySource } from '../src';
 import type { CallUsage } from '../src';
 
 export const API_KEY = 'sk-proj-a81fQ7mXv2Lr9Tn4Wd6Hc3Bk8Pz1Ys5Ue0Ji7Ga2Rf9c2e';
@@ -42,10 +43,11 @@ export async function startTestService(matchMilliseconds = 1000) {
   const usage: CallUsage[] = [];
   const receivedMessages: string[] = [];
   const items = createMemoryItemStore();
+  const userItems = createMemoryItemStore();
   const shareWrapper = createLocalShareWrapper(generateRandomBytes(32));
   const vault: VaultDependencies = {
     records: items,
-    userItems: createMemoryItemStore(),
+    userItems,
     shareWrapper,
     windowOrigin: 'https://vault.fiducy.example'
   };
@@ -55,14 +57,18 @@ export async function startTestService(matchMilliseconds = 1000) {
   const registry = createProviderRegistry({ openai: provider.baseURL, gemini: provider.baseURL });
 
   let enclaveKeyPair = await createKeyPairFromSeed(generateRandomBytes(32));
-  const createService = () =>
-    createEnclaveService({
+  const ticketSecrets = createLocalSecretSource(generateRandomBytes(32), 'ticket-key');
+  const createService = () => {
+    const appKeys = createAppKeyStore(items, secrets);
+    vault.records = createSignedItemStore(items, appKeys.tamperCheck);
+    vault.userItems = createSignedItemStore(userItems, appKeys.tamperCheck);
+    return createEnclaveService({
       vault,
-      ticketKeys: createTicketKeySource(items, shareWrapper),
+      ticketKeys: createTicketKeySource(vault.records, ticketSecrets),
       enclaveKeyPair,
       providerRegistry: registry,
       authenticateApp: async (appSecret) => APPS[appSecret] ?? null,
-      appKeys: createAppKeyStore(items, secrets),
+      appKeys,
       isDashboard: (headers) => headers.get('authorization') === `Bearer ${DASHBOARD_TOKEN}`,
       readApp: async () => ({ name: 'Example app', allowedOrigins }),
       recordUsage: async (call) => {
@@ -70,6 +76,7 @@ export async function startTestService(matchMilliseconds = 1000) {
       },
       matchMilliseconds
     });
+  };
   let service = createService();
 
   const server = Bun.serve({
@@ -183,6 +190,8 @@ export async function startTestService(matchMilliseconds = 1000) {
     connect,
     connection,
     finish,
+    items,
+    userItems,
     pageInput: {
       gatewayURL,
       enclavePCR0: TEST_PCR0,

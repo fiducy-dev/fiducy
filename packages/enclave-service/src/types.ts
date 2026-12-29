@@ -42,6 +42,12 @@ export interface TamperCheck {
   verify: (texts: string[], check: string) => Promise<Result<boolean, FailureCode>>;
 }
 
+export interface SignedItem {
+  value: string;
+  expiresAt: number | null;
+  check: string;
+}
+
 export interface StoredAppKey {
   publicKey: string;
   savedAt: number;
