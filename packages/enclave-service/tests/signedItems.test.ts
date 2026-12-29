@@ -58,7 +58,8 @@ describe('a table that others can write to', () => {
   it('keeps the end date even when the table loses it', async () => {
     await items.create('session', 'one', new Date(Date.now() + MINUTE_MILLISECONDS));
     await overwrite('session', (await table.read('session')) ?? '');
-    expect(await items.read('session')).toBe('one');
+    expect(await items.replace('session', 'one', 'two')).toBe(true);
+    expect(await items.read('session')).toBe('two');
     setSystemTime(Date.now() + 2 * MINUTE_MILLISECONDS);
     expect(await items.read('session')).toBeNull();
   });

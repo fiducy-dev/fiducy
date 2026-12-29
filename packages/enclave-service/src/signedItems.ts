@@ -12,7 +12,7 @@ export function createSignedItemStore(items: ItemStore, tamperCheck: TamperCheck
     return JSON.stringify(item);
   }
 
-  async function open(key: string, stored: string | null): Promise<string | null> {
+  async function open(key: string, stored: string | null): Promise<SignedItem | null> {
     if (stored === null) return null;
     const item = parseItem(stored);
     if (item) {
@@ -20,7 +20,7 @@ export function createSignedItemStore(items: ItemStore, tamperCheck: TamperCheck
       const texts = [SIGNED_ITEM_LABEL, key, value, String(expiresAt)];
       const verified = await tamperCheck.verify(texts, check);
       if (!verified.ok) throw new Error(verified.error);
-      if (verified.value) return expiresAt === null || expiresAt > Date.now() ? value : null;
+      if (verified.value) return expiresAt === null || expiresAt > Date.now() ? item : null;
     }
     console.error(`An item failed its tamper check: ${key.split(',')[0]}`);
     return null;
@@ -29,13 +29,14 @@ export function createSignedItemStore(items: ItemStore, tamperCheck: TamperCheck
   return {
     create: async (key, value, expiresAt) =>
       items.create(key, await sign(key, value, expiresAt?.getTime() ?? null), expiresAt),
-    read: async (key) => open(key, await items.read(key)),
+    read: async (key) => (await open(key, await items.read(key)))?.value ?? null,
     replace: async (key, oldValue, newValue) => {
       const stored = await items.read(key);
-      if (stored === null || (await open(key, stored)) !== oldValue) return false;
-      return items.replace(key, stored, await sign(key, newValue, null));
+      const item = await open(key, stored);
+      if (stored === null || item?.value !== oldValue) return false;
+      return items.replace(key, stored, await sign(key, newValue, item.expiresAt));
     },
-    take: async (key) => open(key, await items.take(key))
+    take: async (key) => (await open(key, await items.take(key)))?.value ?? null
   };
 }
 
