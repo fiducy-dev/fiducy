@@ -81,3 +81,19 @@ export type PasskeyFailure =
   | 'wrong_relying_party'
   | 'prf_unsupported'
 ;
+
+export interface NewSecretMethod {
+  kind: 'device' | 'recovery_code';
+  proof: string;
+  wrappedWrappingKey: string;
+}
+
+export interface CreatedRecoveryCode {
+  recoveryCode: string;
+  method: NewSecretMethod;
+}
+
+export interface SecretKeys {
+  prfKey: PrfKey;
+  proof: string;
+}
