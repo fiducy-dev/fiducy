@@ -1,3 +1,4 @@
+import { VAULT_ROUTES } from '@fiducy/enclave-channel';
 import type { Browser, Page } from 'playwright';
 
 import { API_KEY, PAGE_ORIGIN } from './settings.ts';
@@ -55,9 +56,14 @@ export async function createBrowserUser(browser: Browser) {
     await popup.evaluate(() => indexedDB.deleteDatabase('fiducy'));
     await popup.click('#lost');
     await popup.fill('#recovery-code', recoveryCode);
-    await popup.click('#recovery-form button');
+    const [unlocked] = await Promise.all([
+      popup.waitForResponse((response) => response.url().endsWith(VAULT_ROUTES.unlock)),
+      popup.click('#recovery-form button')
+    ]);
+    const { manageToken } = (await unlocked.json()).data.value;
     await popup.click('#add-passkey');
-    return readResult(2);
+    await readResult(2);
+    return manageToken as string;
   }
 
   return {

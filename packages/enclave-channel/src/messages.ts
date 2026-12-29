@@ -17,7 +17,10 @@ export const VAULT_ROUTES = {
   challenge: '/vault/challenge',
   unlock: '/vault/unlock',
   finish: '/vault/finish',
-  methods: '/vault/methods'
+  methods: '/vault/methods',
+  listMethods: '/vault/methods/list',
+  removeMethod: '/vault/methods/remove',
+  deleteRecord: '/vault/record/delete'
 } as const;
 export const SESSION_ID_HEADER = 'x-fiducy-session-id';
 export const RECORD_ID_HEADER = 'x-fiducy-record-id';

@@ -38,28 +38,36 @@ export async function listUnlockMethods(
 }
 
 export async function addUnlockMethod(
-  { userItems }: VaultDependencies,
+  dependencies: VaultDependencies,
   user: VaultUser,
   manageToken: string,
   newMethod: NewUnlockMethod
 ): Promise<Result<null, ChangeMethodFailure>> {
-  return changeMethods(userItems, user, manageToken, async (methods) => {
+  return changeMethods(dependencies, user, manageToken, async (methods) => {
     const hasPasskey = methods.some(({ kind }) => kind === 'passkey');
     return succeed([...methods, await toStored(newMethod, hasPasskey)]);
   });
 }
 
 export async function removeUnlockMethod(
-  { userItems }: VaultDependencies,
+  dependencies: VaultDependencies,
   user: VaultUser,
   manageToken: string,
   methodID: string
 ): Promise<Result<null, ChangeMethodFailure>> {
-  return changeMethods(userItems, user, manageToken, async (methods) => {
+  return changeMethods(dependencies, user, manageToken, async (methods) => {
     const remaining = methods.filter(({ id }) => id !== methodID);
     if (remaining.length === methods.length) return fail('unknown_method');
     return isLasting(remaining) ? succeed(remaining) : fail('last_method');
   });
+}
+
+export async function mayManage(
+  { userItems }: VaultDependencies,
+  user: VaultUser,
+  manageToken: string
+): Promise<boolean> {
+  return (await userItems.read(manageTokenKey(user, manageToken))) !== null;
 }
 
 export function isLasting(methods: ReadonlyArray<Pick<NewUnlockMethod, 'kind'>>): boolean {
@@ -71,16 +79,15 @@ export async function hashProof(proof: string): Promise<string> {
 }
 
 async function changeMethods(
-  userItems: ItemStore,
+  dependencies: VaultDependencies,
   user: VaultUser,
   manageToken: string,
   change: (
     methods: StoredUnlockMethod[]
   ) => Promise<Result<StoredUnlockMethod[], ChangeMethodFailure>>
 ): Promise<Result<null, ChangeMethodFailure>> {
-  if (!(await userItems.read(manageTokenKey(user, manageToken)))) {
-    return fail('unknown_manage_token');
-  }
+  if (!(await mayManage(dependencies, user, manageToken))) return fail('unknown_manage_token');
+  const { userItems } = dependencies;
   for (let attempt = 0; attempt < MAXIMUM_ATTEMPTS; attempt += 1) {
     const stored = await userItems.read(unlockMethodsKey(user));
     if (!stored) return fail('unknown_method');
