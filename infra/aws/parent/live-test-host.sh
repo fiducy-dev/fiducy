@@ -33,7 +33,7 @@ build_image() {
 run_enclave() {
   stop_test_enclave
   docker run -d --name fiducy-live-test --privileged --device /dev/nitro_enclaves \
-    -p 443:443 -p 80:80 fiducy-live-test:test >/dev/null
+    --ulimit nofile=65536:65536 -p 443:443 -p 80:80 fiducy-live-test:test >/dev/null
   for _ in $(seq 1 "${FIDUCY_LIVE_TEST_TRIES:-60}"); do
     if curl -fsS --max-time 5 -o /dev/null --resolve "$FIDUCY_LIVE_TEST_HOST:443:127.0.0.1" \
       "https://$FIDUCY_LIVE_TEST_HOST/health" 2>/dev/null; then
