@@ -3,11 +3,12 @@ import type { Bytes, Result } from '@fiducy/core';
 import { fail, succeed } from '@fiducy/core';
 import { bindToSession, decodeConnectRequest, encodeConnectedKey } from '@fiducy/enclave-channel';
 import { decodeTicketRequest, encodeIssuedTicket, openMessage } from '@fiducy/enclave-channel';
-import { decodeBase64URL, hashBytes, sealMessage } from '@fiducy/enclave-channel';
-import type { SealedMessageBinding } from '@fiducy/enclave-channel';
+import { bindToWindow, decodeBase64URL, encodeJSON, hashBytes } from '@fiducy/enclave-channel';
+import { sealMessage } from '@fiducy/enclave-channel';
+import type { SealedMessageBinding, WindowSession } from '@fiducy/enclave-channel';
 import { startRecord } from '@fiducy/fiducy-share';
 
-import { endSession, fixSessionRecord, readSession } from './sessions.ts';
+import { createToken, hashToken, readSession, takeSession, writeSession } from './sessions.ts';
 import { issueTicket } from './ticket.ts';
 import type { EnclaveDependencies, FailureCode } from './types.ts';
 
@@ -34,17 +35,51 @@ export async function connectKey(
   if (!appPublicKey?.length) return fail('app-key-not-approved');
 
   const user = { appID, userID };
-  const started = await startRecord(vault, user, request.provider, request.apiKey);
+  const claimed = await takeSession(vault.records, sessionID);
+  if (claimed?.recordID !== null) {
+    if (claimed) await writeSession(vault.records, sessionID, claimed);
+    return fail('session-not-found');
+  }
+  const started = await startRecord(vault, user, request.provider, request.apiKey).catch(
+    async (error) => {
+      await writeSession(vault.records, sessionID, claimed);
+      throw error;
+    }
+  );
   const { recordID, appShare, userShare } = started;
   const handle = await sealHandle(appPublicKey, appShare, { ...user, recordID });
   appShare.fill(0);
-  if (!(await fixSessionRecord(vault.records, sessionID, recordID))) {
-    userShare.fill(0);
-    return fail('session-not-found');
-  }
-  const reply = encodeConnectedKey({ recordID, handle, userShare });
+  const finishToken = createToken();
+  const finishTokenHash = await hashToken(finishToken);
+  await writeSession(vault.records, sessionID, { ...claimed, recordID, finishTokenHash });
+  const reply = encodeConnectedKey({ recordID, handle, userShare, finishToken });
   userShare.fill(0);
   return sealReply(request.replyPublicKey, reply, bindToSession('connected key', session));
+}
+
+export async function describeSession(
+  { vault, enclaveKeyPair, readApp }: EnclaveDependencies,
+  sessionID: string,
+  message: Bytes
+): Promise<Result<Bytes, FailureCode>> {
+  const stored = await readSession(vault.records, sessionID);
+  if (!stored) return fail('session-not-found');
+  const binding = bindToWindow('window session request', sessionID);
+  const replyPublicKey = await openMessage(enclaveKeyPair, message, binding);
+  if (!replyPublicKey.ok) return fail(toFailureCode(replyPublicKey.error));
+  const { appID, userID, recordID, pageOrigin } = stored;
+  const app = await readApp(appID);
+  if (!app) return fail('app-not-recognized');
+  const session: WindowSession = {
+    sessionID,
+    appID,
+    userID,
+    recordID,
+    pageOrigin,
+    appName: app.name
+  };
+  const replyBinding = bindToWindow('window session', sessionID);
+  return sealReply(replyPublicKey.value, encodeJSON(session), replyBinding);
 }
 
 export async function giveTicket(
@@ -69,7 +104,7 @@ export async function giveTicket(
   const issued = await issueTicket(ticketKeys, { appID, userID, recordID }, userShare);
   userShare.fill(0);
   if (!issued.ok) return issued;
-  if (!(await endSession(vault.records, sessionID))) return fail('session-not-found');
+  if (!(await takeSession(vault.records, sessionID))) return fail('session-not-found');
   const replyBinding = bindToSession('issued ticket', session, recordID);
   return sealReply(replyPublicKey, encodeIssuedTicket(issued.value), replyBinding);
 }

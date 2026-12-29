@@ -1,6 +1,6 @@
 export { APP_KEY_CHALLENGE_ROUTE, APP_KEY_ROUTE, bindToAppKey } from './appKeyMessages.ts';
 export { createKeyFingerprint } from './appKeyMessages.ts';
-export { connectKey, createRequestID, requestTicket, sendUserHalf } from './client.ts';
+export { connectKey, createRequestID, openSession, requestTicket, sendUserHalf } from './client.ts';
 export { ENCLAVE_KEY_ROUTE, createEnclaveKeySource } from './enclaveKey.ts';
 export { hashEnclaveKeyForAttestation } from './enclaveKey.ts';
 export { areBytesEqual, decodeBase64URL, decodeFields, decodeJSON } from './encoding.ts';
@@ -8,7 +8,7 @@ export { decodeText, encodeBase64URL, encodeFields, encodeJSON } from './encodin
 export { encodeText, generateRandomBytes, hashBytes } from './encoding.ts';
 export { CONNECT_ROUTE, RECORD_ID_HEADER, SESSION_ID_HEADER, TICKET_ROUTE } from './messages.ts';
 export { SESSIONS_ROUTE, SESSION_ROUTE, VAULT_ROUTES } from './messages.ts';
-export { USER_HALF_ROUTE, bindToRequest, bindToSession } from './messages.ts';
+export { USER_HALF_ROUTE, bindToRequest, bindToSession, bindToWindow } from './messages.ts';
 export { decodeConnectRequest, decodeTicketRequest, decodeUserHalf } from './messages.ts';
 export { encodeConnectedKey, encodeIssuedTicket } from './messages.ts';
 export { REQUEST_ID_HEADER, UNKNOWN_ENCLAVE_KEY_ERROR, postSealed } from './postSealed.ts';

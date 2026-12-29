@@ -4,9 +4,14 @@ import type { ProviderCall, SealingKeyPair } from '@fiducy/enclave-channel';
 import type { RecordContext, VaultDependencies, VaultUser } from '@fiducy/fiducy-share';
 import type { ProviderRegistry, TokenUsage } from '@fiducy/providers';
 
-export interface StoredSession extends VaultUser {
+export interface NewSession extends VaultUser {
   recordID: string | null;
   pageOrigin: string;
+}
+
+export interface StoredSession extends NewSession {
+  expiresAt: number;
+  finishTokenHash: string | null;
 }
 
 export interface RegisteredApp {

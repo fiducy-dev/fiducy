@@ -1,12 +1,11 @@
 import { fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
-import { SESSION_ROUTE, connectKey, requestTicket } from '@fiducy/enclave-channel';
-import type { WindowSession } from '@fiducy/enclave-channel';
+import { connectKey, openSession, requestTicket } from '@fiducy/enclave-channel';
 import { readUserShare, storeUserShare } from '@fiducy/user-share';
 import type { OpenedVault, PreparedVault } from '@fiducy/user-share';
 
 import type { FiducyWindow, OpenWindowInput, WindowMessage, WindowResult } from './types.ts';
-import { createVaultClient, postToWindowRoute } from './vaultClient.ts';
+import { createVaultClient } from './vaultClient.ts';
 
 export async function openWindowSession({
   gatewayURL,
@@ -14,11 +13,11 @@ export async function openWindowSession({
   sessionID,
   relyingPartyID
 }: OpenWindowInput): Promise<Result<FiducyWindow, string>> {
-  const [enclaveKey, session] = await Promise.all([
-    enclaveKeys.read(),
-    postToWindowRoute<WindowSession>(gatewayURL, sessionID, SESSION_ROUTE, {})
-  ]);
+  const enclaveKey = await enclaveKeys.read();
   if (!enclaveKey.ok) return enclaveKey;
+  const opened = await openSession({ gatewayURL, enclaveKeys }, sessionID);
+  if (!opened.ok) return opened;
+  const session = opened.value;
   const { appID, userID, appName } = session;
   const dependencies = {
     vault: createVaultClient(gatewayURL, sessionID),
@@ -38,9 +37,10 @@ export async function finishConnecting(
   const { connection, session, dependencies } = fiducyWindow;
   const connected = await connectKey(connection, session, provider, apiKey);
   if (!connected.ok) return connected;
-  const { recordID, handle, userShare } = connected.value;
+  const { recordID, handle, userShare, finishToken } = connected.value;
   const context = { ...dependencies.user, recordID };
-  const stored = await storeUserShare(dependencies, prepared, context, userShare);
+  const vault = createVaultClient(connection.gatewayURL, session.sessionID, finishToken);
+  const stored = await storeUserShare({ ...dependencies, vault }, prepared, context, userShare);
   if (!stored.ok) {
     userShare.fill(0);
     return stored;

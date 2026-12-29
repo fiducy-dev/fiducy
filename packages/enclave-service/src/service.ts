@@ -9,7 +9,7 @@ import { VAULT_ROUTES, encodeBase64URL } from '@fiducy/enclave-channel';
 
 import { answerAppKeyRoute, answerDashboardRoute } from './appKeyRoutes.ts';
 import { answerCall } from './call.ts';
-import { connectKey, giveTicket } from './connect.ts';
+import { connectKey, describeSession, giveTicket } from './connect.ts';
 import { refuse } from './failures.ts';
 import { acceptAppHalf, acceptUserHalf, readAppSecret } from './halves.ts';
 import { createHalfMatcher } from './matcher.ts';
@@ -26,9 +26,9 @@ const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{22,64}$/;
 const TICKET_ID_ROUTE_PATTERN = /^\/tickets\/([A-Za-z0-9_-]{22})$/;
 const APP_ID_ROUTE_PATTERN = /^\/apps\/([A-Za-z0-9_-]{1,64})\/key$/;
 const APP_KEY_ROUTES = [APP_KEY_ROUTE, APP_KEY_CHALLENGE_ROUTE];
-const SEALED_ROUTES = [CONNECT_ROUTE, TICKET_ROUTE, USER_HALF_ROUTE];
-const WINDOW_ROUTES: string[] = [SESSION_ROUTE, ...Object.values(VAULT_ROUTES)];
-const BROWSER_ROUTES = [ENCLAVE_KEY_ROUTE, ...SEALED_ROUTES, ...WINDOW_ROUTES];
+const VAULT_PATHS: string[] = Object.values(VAULT_ROUTES);
+const WINDOW_ROUTES = [SESSION_ROUTE, CONNECT_ROUTE, TICKET_ROUTE, ...VAULT_PATHS];
+const PAGE_ROUTES = [ENCLAVE_KEY_ROUTE, USER_HALF_ROUTE];
 const BROWSER_HEADERS = ['content-type', REQUEST_ID_HEADER, SESSION_ID_HEADER, RECORD_ID_HEADER];
 
 export function createEnclaveService(
@@ -41,10 +41,19 @@ export function createEnclaveService(
   const readMessage = createMessageReader(MAXIMUM_MESSAGE_BYTES, MAXIMUM_SENDER_BYTES);
   return async (request) => {
     const { pathname } = new URL(request.url);
-    const isBrowserRoute = BROWSER_ROUTES.includes(pathname);
-    if (isBrowserRoute && request.method === 'OPTIONS') return allowBrowser(new Response());
+    const { windowOrigin } = dependencies.vault;
+    const isWindowRoute = WINDOW_ROUTES.includes(pathname);
+    const allowedOrigin = isWindowRoute ? windowOrigin : '*';
+    const isBrowserRoute = isWindowRoute || PAGE_ROUTES.includes(pathname);
+    if (isBrowserRoute && request.method === 'OPTIONS') {
+      return allowBrowser(new Response(), allowedOrigin);
+    }
+    const origin = request.headers.get('origin');
+    if (isWindowRoute && origin !== null && origin !== windowOrigin) {
+      return refuse('origin-not-allowed');
+    }
     const response = await routeRequest(dependencies, { matcher, readMessage }, request, pathname);
-    return response && isBrowserRoute ? allowBrowser(response) : response;
+    return response && isBrowserRoute ? allowBrowser(response, allowedOrigin) : response;
   };
 }
 
@@ -65,8 +74,8 @@ async function routeRequest(
     return answerDashboardRoute(dependencies, request, appID);
   }
   const isAppKeyRoute = APP_KEY_ROUTES.includes(pathname);
-  const isWindowRoute = [SESSIONS_ROUTE, ...WINDOW_ROUTES].includes(pathname);
-  const isMessageRoute = isWindowRoute || [...SEALED_ROUTES, APP_HALF_ROUTE].includes(pathname);
+  const messageRoutes = [SESSIONS_ROUTE, ...WINDOW_ROUTES, USER_HALF_ROUTE, APP_HALF_ROUTE];
+  const isMessageRoute = messageRoutes.includes(pathname);
   if (request.method !== 'POST' || !(isMessageRoute || isAppKeyRoute)) return null;
 
   if (pathname === APP_HALF_ROUTE) {
@@ -113,8 +122,11 @@ async function answerMessage(
     return answerAppKeyRoute(dependencies, request, pathname, message);
   }
   const sessionID = request.headers.get(SESSION_ID_HEADER) ?? '';
-  if ([SESSIONS_ROUTE, ...WINDOW_ROUTES].includes(pathname)) {
+  if ([SESSIONS_ROUTE, ...VAULT_PATHS].includes(pathname)) {
     return answerWindowRoute(dependencies, request, pathname, sessionID, message);
+  }
+  if (pathname === SESSION_ROUTE) {
+    return respondWithBytes(await describeSession(dependencies, sessionID, message));
   }
   if (pathname === CONNECT_ROUTE) {
     return respondWithBytes(await connectKey(dependencies, sessionID, message));
@@ -144,8 +156,8 @@ function respondWithBytes(result: Result<Bytes, FailureCode>): Response {
   return new Response(result.value, { headers: { 'content-type': 'application/octet-stream' } });
 }
 
-function allowBrowser(response: Response): Response {
-  response.headers.set('access-control-allow-origin', '*');
+function allowBrowser(response: Response, allowedOrigin: string): Response {
+  response.headers.set('access-control-allow-origin', allowedOrigin);
   response.headers.set('access-control-allow-headers', BROWSER_HEADERS.join(', '));
   response.headers.set('access-control-expose-headers', GATEWAY_ERROR_HEADER);
   response.headers.set('access-control-max-age', '7200');

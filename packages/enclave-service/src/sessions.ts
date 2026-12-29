@@ -1,14 +1,16 @@
-import { encodeBase64URL, generateRandomBytes } from '@fiducy/enclave-channel';
+import { encodeBase64URL, encodeText, generateRandomBytes } from '@fiducy/enclave-channel';
+import { hashBytes } from '@fiducy/enclave-channel';
 import type { ItemStore } from '@fiducy/fiducy-share';
 
-import type { StoredSession } from './types.ts';
+import type { NewSession, StoredSession } from './types.ts';
 
-const SESSION_ID_LENGTH = 32;
+const TOKEN_LENGTH = 32;
 const SESSION_MILLISECONDS = 15 * 60 * 1000;
 
-export async function createSession(items: ItemStore, session: StoredSession): Promise<string> {
-  const sessionID = encodeBase64URL(generateRandomBytes(SESSION_ID_LENGTH));
-  await writeSession(items, sessionID, session);
+export async function createSession(items: ItemStore, session: NewSession): Promise<string> {
+  const sessionID = createToken();
+  const expiresAt = Date.now() + SESSION_MILLISECONDS;
+  await writeSession(items, sessionID, { ...session, expiresAt, finishTokenHash: null });
   return sessionID;
 }
 
@@ -19,24 +21,28 @@ export async function readSession(
   return parseSession(await items.read(sessionKey(sessionID)));
 }
 
-export async function endSession(items: ItemStore, sessionID: string): Promise<boolean> {
-  return (await items.take(sessionKey(sessionID))) !== null;
+export async function takeSession(
+  items: ItemStore,
+  sessionID: string
+): Promise<StoredSession | null> {
+  return parseSession(await items.take(sessionKey(sessionID)));
 }
 
-export async function fixSessionRecord(
+export async function writeSession(
   items: ItemStore,
   sessionID: string,
-  recordID: string
-): Promise<boolean> {
-  const current = parseSession(await items.take(sessionKey(sessionID)));
-  if (current?.recordID !== null) return false;
-  await writeSession(items, sessionID, { ...current, recordID });
-  return true;
+  session: StoredSession
+): Promise<void> {
+  const expiresAt = new Date(session.expiresAt);
+  await items.create(sessionKey(sessionID), JSON.stringify(session), expiresAt);
 }
 
-async function writeSession(items: ItemStore, sessionID: string, session: StoredSession) {
-  const expiresAt = new Date(Date.now() + SESSION_MILLISECONDS);
-  await items.create(sessionKey(sessionID), JSON.stringify(session), expiresAt);
+export function createToken(): string {
+  return encodeBase64URL(generateRandomBytes(TOKEN_LENGTH));
+}
+
+export async function hashToken(token: string): Promise<string> {
+  return encodeBase64URL(await hashBytes(encodeText(token)));
 }
 
 function parseSession(stored: string | null): StoredSession | null {

@@ -3,7 +3,7 @@ import { it, setSystemTime } from 'bun:test';
 
 import { createProviderFetch, sendAppHalfWithoutPrompt } from '@fiducy/app-share';
 import { connectKey, createRequestID, encodeBase64URL } from '@fiducy/enclave-channel';
-import { VAULT_ROUTES, requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
+import { VAULT_ROUTES, openSession, requestTicket, sendUserHalf } from '@fiducy/enclave-channel';
 import { deleteRecord } from '@fiducy/fiducy-share';
 
 import { API_KEY, APP_SECRET, OTHER_APP_SECRET, USER, createPrompt } from './testService.ts';
@@ -357,9 +357,62 @@ describe('the routes of the window', () => {
   });
 
   it('answers nothing without a session', async () => {
-    for (const route of ['/session', ...Object.values(VAULT_ROUTES)]) {
+    for (const route of Object.values(VAULT_ROUTES)) {
       expect(readCode(await post(route, 'wrong', {}))).toBe('session-not-found');
     }
+    const opened = await openSession(service.connection, 'wrong');
+    expect(opened).toEqual({ ok: false, error: 'session-not-found' });
+  });
+
+  it('describes the session in a sealed answer', async () => {
+    const { sessionID } = await service.startSession();
+    const opened = await openSession(service.connection, sessionID);
+    const names = { sessionID, recordID: null, appName: 'Example app' };
+    expect(opened).toMatchObject({ ok: true, value: { ...USER, ...names } });
+  });
+
+  it('refuses a page that is not the window', async () => {
+    const { sessionID } = await service.startSession();
+    const { windowOrigin } = service.vault;
+    const ask = (origin: string) =>
+      fetch(`${service.connection.gatewayURL}${VAULT_ROUTES.challenge}`, {
+        method: 'POST',
+        headers: { origin, 'x-fiducy-session-id': sessionID },
+        body: '{}'
+      });
+    expect(readCode(await ask('https://evil.example'))).toBe('origin-not-allowed');
+    const allowed = await ask(windowOrigin);
+    expect(allowed.status).toBe(200);
+    expect(allowed.headers.get('access-control-allow-origin')).toBe(windowOrigin);
+  });
+
+  it('finishes a record only for the one who connected it', async () => {
+    const session = await service.startSession();
+    const connected = await connectKey(service.connection, session, 'openai', API_KEY);
+    if (!connected.ok) throw new Error(connected.error);
+    const { finishToken } = connected.value;
+    const method = { kind: 'recovery_code', proof: 'proof', wrappedWrappingKey: 'wrapped' };
+    const input = { wrappedUserShare: 'wrapped', firstMethods: [method] };
+    const { finish } = VAULT_ROUTES;
+    for (const extra of [{}, { finishToken: 'wrong' }]) {
+      const refused = await post(finish, session.sessionID, { ...input, ...extra });
+      expect(readCode(refused)).toBe('session-not-found');
+    }
+    const finished = await post(finish, session.sessionID, { ...input, finishToken });
+    expect((await finished.json()).data).toEqual({ ok: true, value: null });
+  });
+
+  it('makes one record when a session connects twice at once', async () => {
+    const session = await service.startSession();
+    const results = await Promise.all(
+      [1, 2].map(() => connectKey(service.connection, session, 'openai', API_KEY))
+    );
+    expect(results.map(({ ok }) => ok).sort()).toEqual([false, true]);
+    const stillOpen = await openSession(service.connection, session.sessionID);
+    const winner = results.find(({ ok }) => ok);
+    expect(stillOpen.ok && winner?.ok && stillOpen.value.recordID).toBe(
+      winner?.ok ? winner.value.recordID : ''
+    );
   });
 
   it('gives a session no other record than its own', async () => {
