@@ -22,17 +22,17 @@ export function createHybridKeyExchange(): XWing {
   const nativeKeys = new WeakMap<object, Promise<NativeDecapsulationKey | null>>();
   const decapsulateInLibrary = keyExchange.decap.bind(keyExchange);
 
-  async function importPrivateKey(privateKey: CryptoKey) {
-    return importNativeKey(new Uint8Array(await keyExchange.serializePrivateKey(privateKey)));
-  }
+  const importPrivateKey = async (privateKey: CryptoKey) =>
+    importNativeKey(new Uint8Array(await keyExchange.serializePrivateKey(privateKey)));
 
-  keyExchange.decap = async (params) => {
-    const { recipientKey, enc } = params;
+  keyExchange.decap = async (input) => {
+    const { recipientKey, enc } = input;
     const privateKey = 'privateKey' in recipientKey ? recipientKey.privateKey : recipientKey;
     const importing = nativeKeys.get(privateKey) ?? importPrivateKey(privateKey);
     nativeKeys.set(privateKey, importing);
     const nativeKey = await importing;
-    if (!nativeKey) return decapsulateInLibrary(params);
+    const isRightLength = enc.byteLength === keyExchange.encSize;
+    if (!nativeKey || !isRightLength) return decapsulateInLibrary(input);
     const isView = ArrayBuffer.isView(enc);
     const encapsulatedKey = isView
       ? new Uint8Array(enc.buffer, enc.byteOffset, enc.byteLength)

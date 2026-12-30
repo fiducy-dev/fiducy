@@ -5,7 +5,7 @@ import { XWing } from '@hpke/hybridkem-x-wing';
 import { createKeyPairFromSeed, encodeText, generateRandomBytes } from '../src';
 import { openSealedBytes, sealToPublicKey } from '../src';
 import { createHybridKeyExchange } from '../src/hybridKeyExchange.ts';
-import vector from './xWingVector.json';
+import vectors from './xWingVectors.json';
 
 const ML_KEM_CIPHERTEXT_LENGTH = 1088;
 const ASSOCIATED_DATA = encodeText('test');
@@ -18,7 +18,7 @@ afterEach(() => {
   spyOn(crypto.subtle, 'importKey').mockRestore();
 });
 
-async function decapsulateVector() {
+async function decapsulateVector(vector: (typeof vectors)[number]) {
   const keyExchange = createHybridKeyExchange();
   const decapsulateInLibrary = spyOn(XWing.prototype, 'serializePrivateKey');
   const seed = Uint8Array.fromHex(vector.seed);
@@ -39,12 +39,12 @@ async function decapsulateVector() {
 }
 
 describe('the hybrid key exchange', () => {
-  it('gives the secret of the published test vector, and expands the key once', async () => {
-    expect(await decapsulateVector()).toEqual({
-      publicKey: vector.publicKey,
-      secrets: [vector.sharedSecret, vector.sharedSecret],
-      seedReads: 1
-    });
+  it('gives the secrets of the published test vectors, and expands the key once', async () => {
+    for (const vector of vectors) {
+      const { publicKey, sharedSecret } = vector;
+      const secrets = [sharedSecret, sharedSecret];
+      expect(await decapsulateVector(vector)).toEqual({ publicKey, secrets, seedReads: 1 });
+    }
   });
 
   it('uses the library where the runtime has no ML-KEM', async () => {
@@ -54,9 +54,11 @@ describe('the hybrid key exchange', () => {
       return importKey.apply(crypto.subtle, input);
     };
     spyOn(crypto.subtle, 'importKey').mockImplementation(importWithoutMLKEM as typeof importKey);
-    const { secrets, seedReads } = await decapsulateVector();
-    expect(secrets).toEqual([vector.sharedSecret, vector.sharedSecret]);
-    expect(seedReads).toBe(3);
+    for (const vector of vectors) {
+      const { publicKey, sharedSecret } = vector;
+      const secrets = [sharedSecret, sharedSecret];
+      expect(await decapsulateVector(vector)).toEqual({ publicKey, secrets, seedReads: 3 });
+    }
   });
 
   it('agrees with the library on random keys and on changed messages', async () => {
