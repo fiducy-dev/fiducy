@@ -1,15 +1,15 @@
 import { Aes256Gcm, CipherSuite, HkdfSha256 } from '@hpke/core';
-import { XWing } from '@hpke/hybridkem-x-wing';
 
 import { fail, succeed } from '@fiducy/core';
 import type { Bytes, Result } from '@fiducy/core';
 
 import { hashBytes } from './encoding.ts';
+import { createHybridKeyExchange } from './hybridKeyExchange.ts';
 import type { SealedBytes, SealingKeyPair } from './types.ts';
 
 export const KEY_PAIR_SEED_LENGTH = 32;
 
-const hybridKeyExchange = new XWing();
+const hybridKeyExchange = createHybridKeyExchange();
 const cipherSuite = new CipherSuite({
   kem: hybridKeyExchange,
   kdf: new HkdfSha256(),
