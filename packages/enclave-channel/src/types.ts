@@ -118,3 +118,24 @@ export interface AppKeyAnswers {
   newKeyAnswer: string;
   currentKeyAnswer: string | null;
 }
+
+export interface NativeDecapsulationKey {
+  mlKEMKey: CryptoKey;
+  x25519Key: CryptoKey;
+  x25519PublicKey: Bytes;
+}
+
+export interface MLKEMCrypto {
+  importKey: (
+    format: 'raw-seed',
+    seed: Bytes,
+    algorithm: 'ML-KEM-768',
+    isExtractable: boolean,
+    usages: ['decapsulateBits']
+  ) => Promise<CryptoKey>;
+  decapsulateBits: (
+    algorithm: 'ML-KEM-768',
+    key: CryptoKey,
+    ciphertext: Bytes
+  ) => Promise<ArrayBuffer>;
+}
